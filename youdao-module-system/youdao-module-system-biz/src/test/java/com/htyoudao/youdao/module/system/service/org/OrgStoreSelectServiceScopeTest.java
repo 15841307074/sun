@@ -149,11 +149,53 @@ class OrgStoreSelectServiceScopeTest {
         verifyNoInteractions(stores);
     }
 
+    @Test
+    void findsVisibleStoresByOrganizationNameOnAllFiveEndpoints() {
+        OrgStoreSelectReqVO request = new OrgStoreSelectReqVO();
+        request.setStoreName("组织200");
+
+        assertEquals(List.of(200L, 300L, 501L),
+                service.flatTree(request).stream().map(OrgStoreTreeRespVO::getId).toList());
+        assertEquals(501L, service.tree(request).get(0).getChildren().get(0).getChildren().get(0).getId());
+        assertEquals(List.of(501L), service.storeIds(request));
+        assertEquals(List.of(501L), service.storeList(request).stream().map(store -> store.getStoreId()).toList());
+        assertEquals(List.of(501L), service.storePage(request).getList().stream().map(store -> store.getStoreId()).toList());
+    }
+
+    @Test
+    void filtersByOrganizationAndStoreNameWithoutWideningScope() {
+        when(managers.getStoreIdsByUserId(7L, 10L)).thenReturn(List.of(502L));
+        OrgStoreSelectReqVO request = new OrgStoreSelectReqVO();
+        request.setOrgName("组织400");
+        assertEquals(List.of(502L), service.storeIds(request));
+        assertEquals(List.of(502L), service.flatTree(request).stream().map(OrgStoreTreeRespVO::getId).toList());
+
+        request.setStoreName("B");
+        assertEquals(List.of(502L), service.storeIds(request));
+        request.setStoreName("C");
+        assertTrue(service.storeIds(request).isEmpty());
+        request.setOrgName("不存在的组织");
+        assertTrue(service.flatTree(request).isEmpty());
+    }
+
+    @Test
+    void preservesLegacyStoreKeywordSearch() {
+        OrgStoreSelectReqVO request = new OrgStoreSelectReqVO();
+        request.setKeyword("A");
+        request.setStoreName("旧客户端也可以传这个字段");
+        assertEquals(List.of(501L), service.storeIds(request));
+        assertEquals(List.of(200L, 300L, 501L),
+                service.flatTree(request).stream().map(OrgStoreTreeRespVO::getId).toList());
+        request.setKeyword("组织200");
+        assertTrue(service.storeIds(request).isEmpty());
+    }
+
     private List<SystemStoreInfoDO> selectStores(LambdaQueryWrapper<SystemStoreInfoDO> query) {
         var matcher = QUERY_VALUE.matcher(query.getCustomSqlSegment());
         Object[] values = matcher.results().map(match -> query.getParamNameValuePairs().get(match.group(1))).toArray();
-        String sql = "SELECT store_id, org_id FROM stores " + matcher.replaceAll("?");
-        return jdbc.query(sql, (row, index) -> store(row.getLong("store_id"), row.getLong("org_id")), values);
+        String sql = "SELECT store_id, org_id, store_name FROM stores " + matcher.replaceAll("?");
+        return jdbc.query(sql, (row, index) -> store(
+                row.getLong("store_id"), row.getLong("org_id"), row.getString("store_name")), values);
     }
 
     private static OrgDO organization(long id, long parentId) {
@@ -164,11 +206,11 @@ class OrgStoreSelectServiceScopeTest {
         return org;
     }
 
-    private static SystemStoreInfoDO store(long id, long orgId) {
+    private static SystemStoreInfoDO store(long id, long orgId, String name) {
         SystemStoreInfoDO store = new SystemStoreInfoDO();
         store.setStoreId(id);
         store.setOrgId(orgId);
-        store.setStoreName("门店" + id);
+        store.setStoreName(name);
         return store;
     }
 }

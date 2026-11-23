@@ -41,9 +41,13 @@ public class OrgStoreSelectReqVO extends PageParam {
     @Size(max = 100)
     private String keyword;
 
-    @Schema(description = "门店名称。嵌套树仅匹配门店名称，省略或传空白时不按门店名称筛选")
+    @Schema(description = "模糊匹配门店名称或组织名称。命中组织时可查该组织及其下级的可见门店")
     @Size(max = 100)
     private String storeName;
+
+    @Schema(description = "仅按组织名称模糊筛选，包含命中组织及其下级。可与门店搜索条件一起使用")
+    @Size(max = 100)
+    private String orgName;
 
     @Schema(description = "组织编号，可与 orgIds 一起传")
     @Positive

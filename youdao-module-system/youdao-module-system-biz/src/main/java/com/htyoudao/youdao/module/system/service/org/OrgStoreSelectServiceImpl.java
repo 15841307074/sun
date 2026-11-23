@@ -60,7 +60,7 @@ public class OrgStoreSelectServiceImpl implements OrgStoreSelectService {
     @Override
     public PageResult<OrgStoreOptionRespVO> storePage(OrgStoreSelectReqVO request) {
         QueryContext context = resolveContext(request);
-        LambdaQueryWrapper<SystemStoreInfoDO> query = storeQuery(request, context, selectionKeyword(request));
+        LambdaQueryWrapper<SystemStoreInfoDO> query = storeQuery(request, context);
         if (query == null) {
             return PageResult.empty();
         }
@@ -74,7 +74,7 @@ public class OrgStoreSelectServiceImpl implements OrgStoreSelectService {
     @Override
     public List<OrgStoreListRespVO> storeList(OrgStoreSelectReqVO request) {
         QueryContext context = resolveContext(request);
-        return findStores(request, context, selectionKeyword(request)).stream().map(store -> {
+        return findStores(storeQuery(request, context)).stream().map(store -> {
             OrgStoreListRespVO option = toOption(store, context, OrgStoreListRespVO.class);
             option.setId(store.getStoreId());
             option.setName(store.getStoreName());
@@ -87,7 +87,7 @@ public class OrgStoreSelectServiceImpl implements OrgStoreSelectService {
     @Override
     public List<Long> storeIds(OrgStoreSelectReqVO request) {
         QueryContext context = resolveContext(request);
-        LambdaQueryWrapper<SystemStoreInfoDO> query = storeQuery(request, context, selectionKeyword(request));
+        LambdaQueryWrapper<SystemStoreInfoDO> query = storeQuery(request, context);
         if (query == null) {
             return List.of();
         }
@@ -126,7 +126,8 @@ public class OrgStoreSelectServiceImpl implements OrgStoreSelectService {
 
     @Override
     public List<OrgStoreTreeRespVO> flatTree(OrgStoreSelectReqVO request) {
-        TreeData data = loadTree(request, selectionKeyword(request), null);
+        String keyword = request.getKeyword() != null ? request.getKeyword() : request.getStoreName();
+        TreeData data = loadTree(request, keyword, null);
         Set<Long> includedOrgIds = data.organizations().stream().map(OrgDO::getId).collect(Collectors.toSet());
         Map<Long, Integer> storeCounts = new HashMap<>();
         for (SystemStoreInfoDO store : data.stores()) {
@@ -200,6 +201,11 @@ public class OrgStoreSelectServiceImpl implements OrgStoreSelectService {
             orgFilter = Boolean.FALSE.equals(request.getIncludeChildren())
                     ? requestedOrgIds : descendants(orgs, requestedOrgIds);
         }
+        if (StringUtils.hasText(request.getOrgName())) {
+            Set<Long> nameFilter = orgBranchesByName(orgs, request.getOrgName());
+            nameFilter.retainAll(orgFilter);
+            orgFilter = nameFilter;
+        }
         Set<Long> assignedOrgIds = new HashSet<>(orgUserService.selectUserOrgIdsByBusinessId(loginUserId, businessId));
         assignedOrgIds.retainAll(orgs.keySet());
         Set<Long> orgBranchIds = descendants(orgs, assignedOrgIds);
@@ -207,12 +213,16 @@ public class OrgStoreSelectServiceImpl implements OrgStoreSelectService {
         return new QueryContext(businessId, permission, orgs, orgFilter, orgBranchIds, managedStoreIds);
     }
 
-    private static String selectionKeyword(OrgStoreSelectReqVO request) {
-        return request.getKeyword() != null ? request.getKeyword() : request.getStoreName();
+    private LambdaQueryWrapper<SystemStoreInfoDO> storeQuery(OrgStoreSelectReqVO request, QueryContext context) {
+        if (request.getKeyword() != null) {
+            return storeQuery(request, context, request.getKeyword(), Set.of());
+        }
+        String storeName = request.getStoreName();
+        return storeQuery(request, context, storeName, orgBranchesByName(context.orgs(), storeName));
     }
 
     private LambdaQueryWrapper<SystemStoreInfoDO> storeQuery(OrgStoreSelectReqVO request,
-                                                              QueryContext context, String storeName) {
+            QueryContext context, String storeName, Set<Long> nameBranch) {
         Set<Long> allowedStoreIds = context.permission().getStoreIds();
         boolean all = Boolean.TRUE.equals(context.permission().getAll());
         Set<Long> scopedOrgIds = new HashSet<>(context.orgBranchIds());
@@ -264,7 +274,8 @@ public class OrgStoreSelectServiceImpl implements OrgStoreSelectService {
                     .or().isNull(SystemStoreInfoDO::getStoreStatus));
         }
         if (StringUtils.hasText(storeName)) {
-            query.like(SystemStoreInfoDO::getStoreName, storeName.trim());
+            query.and(name -> name.like(SystemStoreInfoDO::getStoreName, storeName.trim())
+                    .or(!nameBranch.isEmpty()).in(!nameBranch.isEmpty(), SystemStoreInfoDO::getOrgId, nameBranch));
         }
 
         List<Long> tagIds = request.getTagIds();
@@ -324,8 +335,7 @@ public class OrgStoreSelectServiceImpl implements OrgStoreSelectService {
         return storeTagMapper.selectList(query).stream().map(SystemStoreTagDO::getStoreId).collect(Collectors.toSet());
     }
 
-    private List<SystemStoreInfoDO> findStores(OrgStoreSelectReqVO request, QueryContext context, String storeName) {
-        LambdaQueryWrapper<SystemStoreInfoDO> query = storeQuery(request, context, storeName);
+    private List<SystemStoreInfoDO> findStores(LambdaQueryWrapper<SystemStoreInfoDO> query) {
         return query == null ? List.of() : storeMapper.selectList(query);
     }
 
@@ -346,8 +356,13 @@ public class OrgStoreSelectServiceImpl implements OrgStoreSelectService {
         operableOrgIds.retainAll(context.orgFilter());
 
         boolean withStore = !Boolean.FALSE.equals(request.getWithStore());
-        List<SystemStoreInfoDO> stores = withStore ? findStores(request, context, storeName) : List.of();
+        Set<Long> nameBranch = orgBranchesByName(context.orgs(), storeName);
+        List<SystemStoreInfoDO> stores = withStore
+                ? findStores(storeQuery(request, context, storeName, nameBranch)) : List.of();
         Set<Long> keptOrgIds = new HashSet<>(operableOrgIds);
+        if (StringUtils.hasText(storeName)) {
+            keptOrgIds.retainAll(nameBranch);
+        }
         if (StringUtils.hasText(searchKeyword)) {
             String keyword = searchKeyword.trim().toLowerCase(Locale.ROOT);
             Set<Long> visibleOrgIds = new HashSet<>();
@@ -362,16 +377,23 @@ public class OrgStoreSelectServiceImpl implements OrgStoreSelectService {
             stores = stores.stream().filter(store -> matchingBranch.contains(store.getOrgId())
                     || matches(store.getStoreName(), keyword)).toList();
         }
-        if (withStore && StringUtils.hasText(storeName)) {
-            keptOrgIds.clear();
-        }
-
         Set<Long> displayOrgIds = new HashSet<>();
         keptOrgIds.forEach(id -> addOrgPath(displayOrgIds, id, context));
         stores.forEach(store -> addOrgPath(displayOrgIds, store.getOrgId(), context));
         List<OrgDO> organizations = context.orgs().values().stream()
                 .filter(org -> displayOrgIds.contains(org.getId())).toList();
         return new TreeData(context, organizations, operableOrgIds, stores);
+    }
+
+    /** 按组织名称找到匹配分支，门店和组织权限仍由调用方限定。 */
+    private static Set<Long> orgBranchesByName(Map<Long, OrgDO> orgs, String orgName) {
+        if (!StringUtils.hasText(orgName)) {
+            return Set.of();
+        }
+        String keyword = orgName.trim().toLowerCase(Locale.ROOT);
+        Set<Long> matchingOrgs = orgs.values().stream()
+                .filter(org -> matches(org.getName(), keyword)).map(OrgDO::getId).collect(Collectors.toSet());
+        return matchingOrgs.isEmpty() ? matchingOrgs : descendants(orgs, matchingOrgs);
     }
 
     private static Set<Long> descendants(Map<Long, OrgDO> orgs, Set<Long> roots) {
