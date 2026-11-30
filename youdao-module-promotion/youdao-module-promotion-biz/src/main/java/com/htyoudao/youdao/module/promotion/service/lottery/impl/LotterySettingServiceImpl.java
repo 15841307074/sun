@@ -2572,7 +2572,22 @@ public class LotterySettingServiceImpl implements LotterySettingService {
             Integer prizePoolRules = activity.getPrizePoolRules();
             if (Objects.equals(activity.getRuntimeVersion(), 2)) {
                 ActivityDO main = activityMap.get(activityId);
-                lotteryRuntime.reset(activityId, currentDateTime.toLocalDate() + "_" + getNextSessionStartTime(main, currentTime));
+                Long businessId = activity.getBusinessId();
+                if (businessId == null) {
+                    throw new IllegalStateException("奖池重置缺少活动项目编号，activityId=" + activityId);
+                }
+                // 调度线程没有请求上下文；每个活动的库存和缓存发布都使用该活动的项目编号。
+                Long previousBusinessId = BusinessContextHolder.getBusinessId();
+                try {
+                    BusinessContextHolder.setBusinessId(businessId);
+                    lotteryRuntime.reset(activityId, currentDateTime.toLocalDate() + "_" + getNextSessionStartTime(main, currentTime));
+                } finally {
+                    if (previousBusinessId == null) {
+                        BusinessContextHolder.clear();
+                    } else {
+                        BusinessContextHolder.setBusinessId(previousBusinessId);
+                    }
+                }
                 continue;
             }
 
