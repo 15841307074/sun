@@ -251,11 +251,21 @@ public class PrintUtil4 {
         String indent = " ".repeat(1 + detail.getTitle().length() - name.length());
         StringBuilder line = new StringBuilder(itemInfosDetailStart).append(indent);
         int used = indent.length();
+        int quantityStart = name.lastIndexOf('*');
         for (int offset = 0; offset < name.length();) {
             int codePoint = name.codePointAt(offset);
             String character = Character.toString(codePoint);
             int width = printedWidth(character);
-            if (used + width > lineWidth) {
+            // 名称刚好到行尾时，将 *数量 整体移到续行，沿用原加价购的数量排法。
+            int needed = width;
+            if (offset == quantityStart && quantityStart + 1 < name.length()) {
+                String quantity = name.substring(quantityStart + 1);
+                if (quantity.chars().allMatch(c -> c >= '0' && c <= '9')
+                        && 1 + quantity.length() <= lineWidth - indent.length()) {
+                    needed = 1 + quantity.length();
+                }
+            }
+            if (used + needed > lineWidth) {
                 line.append("<BR>").append(indent);
                 used = indent.length();
             }

@@ -12,6 +12,41 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class MultiReceiptTemplateOptionTest {
     @Test
+    void wrapsVariableWidthNamesWithoutSplittingTheQuantityOrShiftingTheAmount() {
+        var charset = java.nio.charset.Charset.forName("GBK");
+        for (boolean large : List.of(false, true)) {
+            int scale = large ? 2 : 1;
+            for (int length = 0; length <= 40; length++) {
+                String name = "-[加料]" + "辣A".repeat(length) + "*123";
+                for (String amount : List.of("0.50", "15.00", "1234.56")) {
+                    var rows = List.<Order>of(new Order("套餐", "1", "89.90", false),
+                            new PrintUtil4.ReceiptDetail("  " + name, amount, large));
+                    String[] lines = PrintUtil4.getOrder(rows, 16, 2, 3, 6)
+                            .replaceAll("\\$\\{[^}]+}", "").split("<BR>");
+                    int amountEnd = lines[0].getBytes(charset).length / scale;
+                    StringBuilder printedName = new StringBuilder();
+                    for (int i = 1; i < lines.length; i++) {
+                        String line = lines[i];
+                        assertFalse(line.isBlank());
+                        assertTrue(line.getBytes(charset).length <= 32 / scale, line);
+                        if (i == lines.length - 1) {
+                            assertTrue(line.endsWith(amount), line);
+                            assertEquals(amountEnd, line.getBytes(charset).length, line);
+                            line = line.substring(0, line.length() - amount.length()).stripTrailing();
+                        }
+                        if (!line.isEmpty()) {
+                            assertTrue(line.startsWith("   "), line);
+                            if (line.contains("*")) assertTrue(line.endsWith("*123"), line);
+                            printedName.append(line.substring(3));
+                        }
+                    }
+                    assertEquals(name, printedName.toString());
+                }
+            }
+        }
+    }
+
+    @Test
     void addonOptionsKeepIndentAndAlignAmountsWithoutBlankLines() {
         for (boolean large : List.of(false, true)) {
             var rows = List.<Order>of(
