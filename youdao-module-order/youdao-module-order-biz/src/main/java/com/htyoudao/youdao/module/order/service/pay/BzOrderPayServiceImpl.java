@@ -32,7 +32,6 @@ import com.htyoudao.youdao.module.member.api.wx.WxActionApi;
 import com.htyoudao.youdao.module.order.controller.admin.order.vo.BzOrderProductVO;
 import com.htyoudao.youdao.module.order.controller.admin.order.vo.ErrandFullRefundReqVO;
 import com.htyoudao.youdao.module.order.controller.admin.order.vo.ErrandRefundReqVO;
-import com.htyoudao.youdao.module.order.controller.admin.order.vo.commodity.CommodityCondimentsVO;
 import com.htyoudao.youdao.module.order.controller.app.pay.VO.OrderPayReqVO;
 import com.htyoudao.youdao.module.order.controller.app.pay.VO.XingYiPayReqVO;
 import com.htyoudao.youdao.module.order.config.ErrandOrderConfig;
@@ -53,7 +52,6 @@ import com.htyoudao.youdao.module.order.dal.mysql.BzOrderPurchaseMapper;
 import com.htyoudao.youdao.module.order.dal.redis.RedisKeyConstants;
 import com.htyoudao.youdao.module.order.enums.*;
 import com.htyoudao.youdao.module.order.framework.order.config.WechatAppConfig;
-import com.htyoudao.youdao.module.order.service.order.BzOrderCondimentsService;
 import com.htyoudao.youdao.module.order.service.order.BzOrderLogService;
 import com.htyoudao.youdao.module.order.service.order.BzOrderService;
 import com.htyoudao.youdao.module.order.util.*;
@@ -195,8 +193,7 @@ public class BzOrderPayServiceImpl extends ServiceImpl<BzOrderPayMapper, BzOrder
     private XingYiPayService xingYiPayService;
     @Resource
     private WechatAppConfig wechatAppConfig;
-    @Resource
-    private BzOrderCondimentsService iBzOrderCondimentsService;
+
     @Resource
     private BzOrderLogService iBzOrderLogService;
     @Resource
@@ -1416,7 +1413,7 @@ public class BzOrderPayServiceImpl extends ServiceImpl<BzOrderPayMapper, BzOrder
                     log.info("模拟打印开始处理订单：任务标识={}, 订单号={}, 创建时间={}",
                             taskKey, order.getOrderSn(), order.getCreateTime());
                     OrderDetailDTO detail = getSimulationOrderDetail(tableFix, order.getOrderSn());
-                    List<BzOrderCondimentsDO> condiments = bzOrderCondimentsMapper
+                    List<ReceiptOption> condiments = bzOrderCondimentsMapper
                             .selectSimulationList(tableFix, order.getOrderSn());
                     log.info("模拟打印订单详情加载完成：任务标识={}, 订单号={}, 商品数={}, 套餐子商品数={}, 加购商品数={}, 小料数={}",
                             taskKey, order.getOrderSn(), detail.getProductDOList().size(),
@@ -1526,7 +1523,7 @@ public class BzOrderPayServiceImpl extends ServiceImpl<BzOrderPayMapper, BzOrder
                                          List<BzOrderProductSonDO> sons, List<BzOrderPurchaseDO> bzOrderPurchases,
                                          boolean errandMode, String targetPrinterSn, String targetPrinterBrand,
                                          boolean forceSingleCopy, BooleanSupplier shouldStop,
-                                         List<BzOrderCondimentsDO> simulationCondiments) {
+                                         List<ReceiptOption> simulationCondiments) {
         log.info("进入打印发送处理：订单号={}, 商品数={}, 模拟打印机SN={}, 模拟打印机品牌={}",
                 bzOrder == null ? null : bzOrder.getOrderSn(), orderProducts == null ? 0 : orderProducts.size(),
                 targetPrinterSn, targetPrinterBrand);
@@ -1562,6 +1559,13 @@ public class BzOrderPayServiceImpl extends ServiceImpl<BzOrderPayMapper, BzOrder
             if (CollectionUtils.isNotEmpty(printerTableVOList)) {
                 log.info("门店打印联单配置加载完成：订单号={}, 配置数={}, 是否模拟打印={}",
                         bzOrder.getOrderSn(), printerTableVOList.size(), targetPrinterSn != null);
+                List<ReceiptOption> receiptDetails = simulationCondiments != null ? simulationCondiments
+                        : bzOrderCondimentsMapper.selectReceiptOptions(bzOrder.getOrderSn());
+                Map<String, List<ReceiptOption>> detailsByProduct = receiptDetails.stream()
+                        .filter(row -> row.getCommodityGoodsid() != null)
+                        .collect(Collectors.groupingBy(ReceiptOption::getCommodityGoodsid));
+                Map<Long, List<BzOrderProductSonDO>> children = sons.stream().filter(child -> child.getGoodsNum() > 0)
+                        .collect(Collectors.groupingBy(BzOrderProductSonDO::getParentGoodsId));
                 //查询订单商品详情组装小票样式  区分打印机位置
                 for (PrinterTableVO printerTable : printerTableVOList) {
                     if (shouldStop != null && shouldStop.getAsBoolean()) {
@@ -1608,7 +1612,7 @@ public class BzOrderPayServiceImpl extends ServiceImpl<BzOrderPayMapper, BzOrder
 //                                    .eq(BzOrderProductDO::getOrderSn, bzOrder.getOrderSn())
 //                    );
 
-                    List<BzOrderProductVO> orderProductList = BeanCopyUtils.copyBeanList(orderProducts, BzOrderProductVO.class);
+                    List<BzOrderProductVO> orderProductList = new ArrayList<>(BeanCopyUtils.copyBeanList(orderProducts, MultiReceiptTemplate.ReceiptProduct.class));
                     if (!orderProductList.isEmpty()) {
                         //活动优惠商品
                         List<BzOrderProductVO> activityGoods = activityGoods(orderProductList);
@@ -1623,69 +1627,33 @@ public class BzOrderPayServiceImpl extends ServiceImpl<BzOrderPayMapper, BzOrder
                                 activityGoods.add(bzOrderProductVO);
                             }
                         }
-                        orderProductList = generateActivity(orderProductList);
-                        for (BzOrderProductVO bzOrderProducts : orderProductList) {
-                            //活动和订单商品的扩展关系对象  是否参加活动
-                            //获取订单小料列表
-                            if (bzOrderProducts.getActivityType() != null && bzOrderProducts.getActivityType() == 11){
-                                bzOrderProducts.setGoodsName("[满赠]"+bzOrderProducts.getGoodsName());
+                        orderProductList = generateActivity(orderProductList, detailsByProduct.keySet());
+                        for (BzOrderProductVO product : orderProductList) {
+                            if (Objects.equals(product.getActivityType(), 11)) {
+                                product.setGoodsName("[满赠]" + product.getGoodsName());
                             }
-                            List<BzOrderCondimentsDO> bzOrderCondimentList = iBzOrderCondimentsService.list(
-                                    new LambdaQueryWrapper<BzOrderCondimentsDO>()
-                                            .eq(BzOrderCondimentsDO::getOrderSn, bzOrder.getOrderSn())
-                            );
-                            Map<String, List<BzOrderCondimentsDO>> condimentMap = bzOrderCondimentList.stream().collect(Collectors.groupingBy(BzOrderCondimentsDO::getCommodityGoodsid));
-                            //查询订单套餐货品明细列表
-//                            List<BzOrderProductSonDO> sons = iBzOrderProductSonService.list(
-//                                    new LambdaQueryWrapper<BzOrderProductSonDO>()
-//                                            .eq(BzOrderProductSonDO::getOrderSn, bzOrder.getOrderSn())
-//                            );
-                            Map<String, List<BzOrderProductSonDO>> sonsMap = sons.stream().filter(c -> c.getGoodsNum() > 0).collect(Collectors.groupingBy(e -> e.getParentGoodsId().toString()));
-                            //是否是单品
-                            if (bzOrderProducts.getIsSingle() == 1) {
-                                //保存小料信息  过滤0
-                                List<BzOrderCondimentsDO> bzOrderCondimentGoodsList = condimentMap.get(String.valueOf(bzOrderProducts.getOrderProductId()));
-                                if (ObjectUtil.isNotEmpty(bzOrderCondimentGoodsList)) {
-                                    List<CommodityCondimentsVO> commodityCondiments = new ArrayList<>();
-                                    List<String> describeList = new ArrayList<>();
-                                    bzOrderCondimentGoodsList.stream().filter(e -> e.getCondimentNumber() > 0).forEach(e -> {
-                                        CommodityCondimentsVO curr = new CommodityCondimentsVO();
-                                        BigDecimal sumPrice = e.getCondimentPrice();
-                                        curr.setPrice(sumPrice);
-                                        curr.setCommodityId(e.getCondimentId());
-                                        curr.setCondimentName(e.getCondimentName());
-                                        curr.setImageUrl(e.getCondimentImage());
-                                        curr.setDescription(e.getCondimentDescription());
-                                        bzOrderProducts.getCondimentNameList().add(e.getCondimentName() + " x " + e.getCondimentNumber() * bzOrderProducts.getGoodsNum());
-                                        //规格
-                                        curr.setCommoditySkuname(Optional.ofNullable(e.getCommoditySkuname()).orElse(null) + " x " + Optional.ofNullable(e.getCommodityValue()).orElse(null));
-                                        //加料
-                                        curr.setCommodityFeedingname(e.getCondimentDescription());
-                                        curr.setNumber(e.getCondimentNumber());
-                                        describeList.add("" + e.getCondimentName() + "##" + e.getCondimentNumber());
-                                        commodityCondiments.add(curr);
-                                    });
-                                    bzOrderProducts.setDescribeList(describeList);
-                                    bzOrderProducts.setCommodityCondiments(commodityCondiments);
+                            MultiReceiptTemplate.ReceiptProduct receiptProduct = (MultiReceiptTemplate.ReceiptProduct) product;
+                            List<ReceiptOption> rows = detailsByProduct.getOrDefault(
+                                    String.valueOf(product.getOrderProductId()), Collections.emptyList());
+                            if (Objects.equals(product.getIsSingle(), 1)) {
+                                List<ReceiptOption> singleRows = rows.stream()
+                                        .filter(row -> row.getOrderProductSonId() == null).toList();
+                                if (receiptProduct.addOptions(singleRows, "")) {
+                                    product.setFlavorValue(null); // 新属性行和旧口味快照记录的是同一次选择。
                                 }
                             } else {
-                                bzOrderProducts.setGroupBzOrderProductList(sonsMap.get(String.valueOf(bzOrderProducts.getOrderProductId())));
-                                List<String> describeList = new ArrayList<>();
-                                if (ObjectUtil.isNotEmpty(bzOrderProducts.getGroupBzOrderProductList())) {
-                                    for (BzOrderProductSonDO e : bzOrderProducts.getGroupBzOrderProductList()) {
-                                        String specStr = parseSpecValues(e.getSpecValues());
-                                        if ("2".equals(printerTable.getPrinterLocation())) {
-                                            describeList.add("-" + e.getGoodsName()+specStr + "*" + e.getGoodsNum());
-                                        } else {
-                                            if (e.getGoodsShowPrice() != null && e.getGoodsShowPrice().compareTo(new BigDecimal(0)) > 0) {
-                                                describeList.add("-" + e.getGoodsName()+specStr + "*" + e.getGoodsNum());
-                                            } else {
-                                                describeList.add("-" + e.getGoodsName() +specStr+ "*" + e.getGoodsNum());
-                                            }
-
-                                        }
+                                Map<Long, List<ReceiptOption>> byChild = rows.stream()
+                                        .filter(row -> row.getOrderProductSonId() != null)
+                                        .collect(Collectors.groupingBy(ReceiptOption::getOrderProductSonId));
+                                for (BzOrderProductSonDO child : children.getOrDefault(product.getOrderProductId(), Collections.emptyList())) {
+                                    List<ReceiptOption> options = byChild.getOrDefault(child.getOrderProductId(), Collections.emptyList());
+                                    String spec = child.getSpecValues();
+                                    if (spec != null && options.stream().anyMatch(MultiReceiptTemplate.ReceiptProduct::isFlavor)) {
+                                        spec = spec.split("@", -1)[0];
                                     }
-                                    bzOrderProducts.setDescribeList(describeList);
+                                    String title = "-" + child.getGoodsName() + parseSpecValues(spec) + "*" + child.getGoodsNum();
+                                    receiptProduct.addDetail(title, null);
+                                    receiptProduct.addOptions(options, "-");
                                 }
                             }
                         }
@@ -1824,29 +1792,29 @@ public class BzOrderPayServiceImpl extends ServiceImpl<BzOrderPayMapper, BzOrder
     /**
      * 优惠活动商品合并
      */
-    private List<BzOrderProductVO> generateActivity(List<BzOrderProductVO> bzOrderProductList) {
-        // 创建一个 Map 用于存储合并后的数据
-        Map<Integer, BzOrderProductVO> mergedMap = new HashMap<>();
-        // 遍历列表
-        bzOrderProductList
-                .sort(Comparator.comparingInt(BzOrderProductVO::getGoodsNum).reversed());
+    private List<BzOrderProductVO> generateActivity(List<BzOrderProductVO> bzOrderProductList, Set<String> detailOwners) {
+        bzOrderProductList.sort(Comparator.comparingInt(BzOrderProductVO::getGoodsNum).reversed());
+        Map<Integer, List<BzOrderProductVO>> groups = new HashMap<>();
         for (BzOrderProductVO product : bzOrderProductList) {
-            Integer sendIntegral = product.getSendIntegral();
-            // 检查 sendIntegral 是否已经存在于 Map 中
-            if (mergedMap.containsKey(sendIntegral)) {
-                // 如果存在，获取对应的合并后对象
-                BzOrderProductVO mergedProduct = mergedMap.get(sendIntegral);
-                // 相加 goodsNum
-                mergedProduct.setGoodsNum(mergedProduct.getGoodsNum() + product.getGoodsNum());
-                // 相加 goodsShowPrice
-                mergedProduct.setGoodsShowPrice(mergedProduct.getMoneyAmount().multiply(new BigDecimal(mergedProduct.getGoodsNum())));
-            } else {
-                // 如果不存在，将该元素添加到 Map 中
-                mergedMap.put(sendIntegral, product);
+            groups.computeIfAbsent(product.getSendIntegral(), key -> new ArrayList<>()).add(product);
+        }
+        List<BzOrderProductVO> result = new ArrayList<>();
+        for (List<BzOrderProductVO> group : groups.values()) {
+            BzOrderProductVO merged = null;
+            for (BzOrderProductVO product : group) {
+                // 属性和小料绑定订单商品行，合并后将无法区分同款商品的不同选择。
+                if (detailOwners.contains(String.valueOf(product.getOrderProductId()))) {
+                    result.add(product);
+                } else if (merged == null) {
+                    merged = product;
+                    result.add(merged);
+                } else {
+                    merged.setGoodsNum(merged.getGoodsNum() + product.getGoodsNum());
+                    merged.setGoodsShowPrice(merged.getMoneyAmount().multiply(BigDecimal.valueOf(merged.getGoodsNum())));
+                }
             }
         }
-        // 将 Map 中的值转换为一个新的列表并返回
-        return new ArrayList<>(mergedMap.values());
+        return result;
     }
 
     /**

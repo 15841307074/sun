@@ -355,7 +355,10 @@
         </if>
       </where>
   </select>
-  <select id="selectSimulationList" resultType="com.htyoudao.youdao.module.order.dal.dataobject.order.BzOrderCondimentsDO">
+  <select id="selectReceiptOptions" resultType="com.htyoudao.youdao.module.order.dal.dataobject.order.ReceiptOption">
+    SELECT * FROM bz_order_condiments WHERE order_sn = #{orderSn} AND deleted = 0
+  </select>
+  <select id="selectSimulationList" resultType="com.htyoudao.youdao.module.order.dal.dataobject.order.ReceiptOption">
     SELECT * FROM bz_order_condiments${tableFix} WHERE order_sn = #{orderSn} AND deleted = 0
   </select>
 </mapper>

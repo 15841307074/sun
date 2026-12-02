@@ -7,6 +7,7 @@ import com.htyoudao.youdao.module.order.controller.print.VO.InformationVO;
 import com.htyoudao.youdao.module.order.controller.print.VO.PrintCommodityConfigTagVO;
 import com.htyoudao.youdao.module.order.controller.print.VO.PrintConfigVO;
 import com.htyoudao.youdao.module.order.controller.print.VO.ProductInfoVO;
+import com.htyoudao.youdao.module.order.dal.dataobject.order.ReceiptOption;
 import com.htyoudao.youdao.module.order.dal.dataobject.order.BzOrderDO;
 import com.htyoudao.youdao.module.order.dal.dataobject.order.BzOrderPurchaseDO;
 import com.htyoudao.youdao.module.order.enums.OrderFromEnum;
@@ -29,6 +30,39 @@ import java.util.stream.Collectors;
  * 小票模板工具类
  */
 public class MultiReceiptTemplate {
+    /** 仅供打印使用，金额沿用订单行快照；厨房联不打印价格。 */
+    public static class ReceiptProduct extends BzOrderProductVO {
+        private record Detail(String name, BigDecimal amount) {}
+        private final List<Detail> details = new ArrayList<>();
+
+        public void addDetail(String name, BigDecimal amount) {
+            details.add(new Detail(name, amount));
+        }
+
+        public static boolean isFlavor(ReceiptOption row) {
+            return Objects.equals(row.getDetailType(), ReceiptOption.FLAVOR)
+                    && StringUtils.isNotBlank(row.getCondimentName());
+        }
+
+        public boolean addOptions(List<ReceiptOption> rows, String indent) {
+            boolean hasFlavor = false;
+            for (ReceiptOption row : rows) {
+                if (isFlavor(row)) {
+                    addDetail(indent + "[属性]" + row.getCondimentName(), null);
+                    hasFlavor = true;
+                }
+            }
+            for (ReceiptOption row : rows) {
+                if ((row.getDetailType() == null || row.getDetailType() == ReceiptOption.CONDIMENT)
+                        && row.getCondimentNumber() != null && row.getCondimentNumber() > 0) {
+                    int quantity = row.getTotalNumber() == null ? row.getCondimentNumber() : row.getTotalNumber();
+                    addDetail(indent + "[加料]" + row.getCondimentName() + "*" + quantity, row.getCondimentPrice());
+                }
+            }
+            return hasFlavor;
+        }
+    }
+
     public static final String FE_TEXT_TAG_START = "<B>";
     public static final String FE_TEXT_TAG_END = "</B>";
     public static final String FE_TEXT_NORMAL_TAG_START = "<L>";
@@ -73,9 +107,7 @@ public class MultiReceiptTemplate {
         if (StringUtils.isNotEmpty(addItemInfos)) {
             receipt = replaceInfo(receipt, "${itemAddInfos}", ADD_ITEM_HEADER + addItemInfos);
         }
-        if (StringUtils.isNotEmpty(activityGoods)) {
-            receipt = replaceInfo(receipt, "${activityInfos}", activityGoods);
-        }
+        receipt = replaceInfo(receipt, "${activityInfos}", activityGoods == null ? "" : activityGoods);
         receipt = replaceInfo(receipt, "${totalItem}", totalItem);
         String pickupTime = StringUtils.isNotEmpty(bzOrder.getAppointmentTime()) ? bzOrder.getAppointmentTime() : bzOrder.getOrderType() == 2 ? "尽快送达" : "立即取餐";
         String customerPhone = bzOrder.getTakeAwayTel() != null ? bzOrder.getTakeAwayTel() : "";
@@ -358,25 +390,17 @@ public class MultiReceiptTemplate {
             builder.append("${itemTotalSizeStart}${itemTotalBoldStart}")
                     .append("${totalItem}").append("${itemTotalSizeEnd}${itemTotalBoldEnd}");
             builder.append(RECEIPT_SEPARATOR);
-            if (isActivity) {
-                builder.append("${activityInfos}");
+            if (bzOrder.getPackingCharge() != null && bzOrder.getPackingCharge().signum() > 0) {
+                builder.append("${otherSizeStart}${otherBoldStart}").append(isBig ? "打包费\t  " : "打包费\t                 ")
+                        .append("${packagingFee}\n${otherSizeEnd}${otherBoldEnd}");
             }
-            if (isBig) {
-                if (bzOrder.getPackingCharge() != null && bzOrder.getPackingCharge().compareTo(BigDecimal.ZERO) > 0) {
-                    builder.append("${otherSizeStart}${otherBoldStart}").append("打包费\t  ${packagingFee}\n").append("${otherSizeEnd}${otherBoldEnd}");
-                }
-                if (bzOrder.getActivityDiscountAmount() != null && bzOrder.getActivityDiscountAmount().compareTo(BigDecimal.ZERO) > 0) {
-                    builder.append("${otherSizeStart}${otherBoldStart}").append("优惠券\t  ${coupon}\n");
-                    builder.append("${otherSizeEnd}${otherBoldEnd}");
-                }
-            } else {
-                if (bzOrder.getPackingCharge() != null && bzOrder.getPackingCharge().compareTo(BigDecimal.ZERO) > 0) {
-                    builder.append("${otherSizeStart}${otherBoldStart}").append("打包费\t                 ${packagingFee}\n");
-                    builder.append("${otherSizeEnd}${otherBoldEnd}");
-                }
-                if (bzOrder.getActivityDiscountAmount() != null && bzOrder.getActivityDiscountAmount().compareTo(BigDecimal.ZERO) > 0) {
-                    builder.append("${otherSizeStart}${otherBoldStart}").append("优惠券\t                 ${coupon}\n");
-                    builder.append("${otherSizeEnd}${otherBoldEnd}");
+            boolean hasCoupon = bzOrder.getActivityDiscountAmount() != null && bzOrder.getActivityDiscountAmount().signum() > 0;
+            if (isActivity || hasCoupon) {
+                builder.append("优惠信息\n").append(RECEIPT_SEPARATOR);
+                if (isActivity) builder.append("${activityInfos}");
+                if (hasCoupon) {
+                    builder.append("${otherSizeStart}${otherBoldStart}").append(isBig ? "优惠券\t  " : "优惠券\t                 ")
+                            .append("-${coupon}\n${otherSizeEnd}${otherBoldEnd}");
                 }
             }
 
@@ -536,7 +560,9 @@ public class MultiReceiptTemplate {
                 }
                 break;
         }
-        String receipt = getTemplate(templateType, isXp, StringUtils.isNotEmpty(bzOrder.getTakeAwayTel()), StringUtils.isNotEmpty(bzOrder.getOrderRemark()), CollectionUtils.isNotEmpty(bzOrderPurchases), isBig, CollectionUtils.isNotEmpty(activityGoods), orderType, bzOrder, printConfigVO.getStore().isMerchantQrCode());
+        String itmeActivity = CollectionUtils.isEmpty(activityGoods) ? ""
+                : buildActivityListFe(templateType, activityGoods, templateType, printConfigVO, bzOrder);
+        String receipt = getTemplate(templateType, isXp, StringUtils.isNotEmpty(bzOrder.getTakeAwayTel()), StringUtils.isNotEmpty(bzOrder.getOrderRemark()), CollectionUtils.isNotEmpty(bzOrderPurchases), isBig, StringUtils.isNotBlank(itmeActivity), orderType, bzOrder, printConfigVO.getStore().isMerchantQrCode());
         //商品排序
 
         //拼接商品
@@ -562,8 +588,6 @@ public class MultiReceiptTemplate {
                     .replace("${itemInfosBlodEnd}", "${itemInfosAddBlodEnd}");
         }
         //拼接优惠活动
-        String itmeActivity = "";
-        itmeActivity = buildActivityListFe(templateType, activityGoods, templateType, printConfigVO, bzOrder);
         //商品合计
         List<BzOrderProductVO> totalGoods = new ArrayList<>();
         BzOrderProductVO totalGoodsVO = new BzOrderProductVO();
@@ -967,6 +991,13 @@ public class MultiReceiptTemplate {
                 }
             }
 
+            if (item instanceof ReceiptProduct product) {
+                for (ReceiptProduct.Detail detail : product.details) {
+                    String amount = locationTYpe == 2 || detail.amount() == null ? " "
+                            : detail.amount().setScale(2, RoundingMode.HALF_UP).toPlainString();
+                    orderList.add(new Order(detail.name(), " ", amount, infoDetailBig));
+                }
+            }
         }
         return PrintUtil4.getOrder(orderList, 16, 2, 3, 6);
     }
@@ -1052,7 +1083,9 @@ public class MultiReceiptTemplate {
         }
         List<Order> orderList = new ArrayList<>();
         for (BzOrderProductVO item : orderProductList) {
-            if (item.getActivityType() != null) {
+            if (item.getActivityType() == null && "拼单优惠".equals(item.getGoodsName()) && item.getGoodsShowPrice() != null) {
+                orderList.add(new Order(item.getGoodsName(), "", "-" + item.getGoodsShowPrice().abs().toPlainString(), infoBig));
+            } else if (item.getActivityType() != null) {
                 if (item.getActivityType() == 1||item.getActivityType() == 5||item.getActivityType() == 11) {
                     Order order = new Order(item.getGoodsName().trim(), item.getGoodsNum() != null ? item.getGoodsNum().toString() : "", "-" + item.getGoodsShowPrice().toString(), infoBig);
                     orderList.add(order);

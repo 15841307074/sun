@@ -10,14 +10,19 @@ import com.htyoudao.youdao.module.order.dal.dataobject.order.BzOrderProductDO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import com.htyoudao.youdao.module.order.dal.dataobject.order.ReceiptOption;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
 @Mapper
 public interface BzOrderCondimentsMapper extends BaseMapperX<BzOrderCondimentsDO> {
 
+    /** 实际小票按订单号读取单品与套餐的属性和小料。 */
+    List<ReceiptOption> selectReceiptOptions(@Param("orderSn") String orderSn);
+
     @DS(DsNameConstants.MASTER)
-    List<BzOrderCondimentsDO> selectSimulationList(@Param("tableFix") String tableFix,
+    List<ReceiptOption> selectSimulationList(@Param("tableFix") String tableFix,
                                                    @Param("orderSn") String orderSn);
 
     default List<BzOrderCondimentsDO> selectList(List<String> orderSns, LocalDateTime[] createTimes) {
