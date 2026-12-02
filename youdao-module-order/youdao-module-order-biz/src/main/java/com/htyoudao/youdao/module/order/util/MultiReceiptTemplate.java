@@ -995,7 +995,7 @@ public class MultiReceiptTemplate {
                 for (ReceiptProduct.Detail detail : product.details) {
                     String amount = locationTYpe == 2 || detail.amount() == null ? " "
                             : detail.amount().setScale(2, RoundingMode.HALF_UP).toPlainString();
-                    orderList.add(new Order(detail.name(), " ", amount, infoDetailBig));
+                    orderList.add(new PrintUtil4.ReceiptDetail(detail.name(), amount, infoDetailBig));
                 }
             }
         }

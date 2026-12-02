@@ -1653,7 +1653,7 @@ public class BzOrderPayServiceImpl extends ServiceImpl<BzOrderPayMapper, BzOrder
                                     }
                                     String title = "-" + child.getGoodsName() + parseSpecValues(spec) + "*" + child.getGoodsNum();
                                     receiptProduct.addDetail(title, null);
-                                    receiptProduct.addOptions(options, "-");
+                                    receiptProduct.addOptions(options, Objects.equals(child.getGiftId(), 1) ? "  -" : "-");
                                 }
                             }
                         }

@@ -4,11 +4,40 @@ import com.htyoudao.youdao.module.order.controller.print.VO.PrintConfigVO;
 import com.htyoudao.youdao.module.order.dal.dataobject.order.BzOrderDO;
 import com.htyoudao.youdao.module.order.dal.dataobject.order.ReceiptOption;
 import org.junit.jupiter.api.Test;
+import com.htyoudao.youdao.module.order.util.feie.Order;
+import com.htyoudao.youdao.module.order.util.feie.PrintUtil4;
 import java.math.BigDecimal;
 import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MultiReceiptTemplateOptionTest {
+    @Test
+    void addonOptionsKeepIndentAndAlignAmountsWithoutBlankLines() {
+        for (boolean large : List.of(false, true)) {
+            var rows = List.<Order>of(
+                    new Order("套餐", "1", "31.50", false),
+                    new PrintUtil4.ReceiptDetail("-【加价购】new盒子炸鸡*1", "2.50", large),
+                    new PrintUtil4.ReceiptDetail("  -[属性]烧烤风味撒粉", "", large),
+                    new PrintUtil4.ReceiptDetail("  -[属性]填错的撒粉", "", large),
+                    new PrintUtil4.ReceiptDetail("  -[加料]菠萝*1", "1.50", large));
+            String text = PrintUtil4.getOrder(rows, 16, 2, 3, 6).replaceAll("\\$\\{[^}]+}", "");
+            int addonEnd = 0;
+            int productEnd = 0;
+            for (String line : text.split("<BR>")) {
+                assertFalse(line.isBlank(), text);
+                assertEquals(line.stripTrailing(), line, text);
+                int width = line.getBytes(java.nio.charset.Charset.forName("GBK")).length;
+                if (line.endsWith("31.50")) productEnd = width;
+                else if (line.endsWith("2.50")) addonEnd = width;
+                else if (line.endsWith("1.50")) assertEquals(addonEnd, width, text);
+            }
+            assertEquals(productEnd / (large ? 2 : 1), addonEnd, text);
+            assertTrue(addonEnd > 0 && text.contains("1.50"), text);
+            assertTrue(text.contains("<BR>   -[属性]"), text);
+            assertTrue(text.contains("<BR>   -[加料]"), text);
+        }
+    }
+
     @Test
     void printsOptionsUnderTheirOwnerAndKeepsKitchenPricesHidden() {
         var product = new MultiReceiptTemplate.ReceiptProduct();

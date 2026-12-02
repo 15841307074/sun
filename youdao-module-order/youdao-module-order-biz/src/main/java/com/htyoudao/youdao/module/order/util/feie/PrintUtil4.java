@@ -84,8 +84,13 @@ public class PrintUtil4 {
     //orderList为数组  b1代表名称列占用字节  b2单价列 b3数量列 b4金额列-->这里的字节数可按自己需求自由改写，详细往上看112行调用实际例子运用
     public static String getOrder(List<Order> orderList, int b1, int b4, int b3, int b2) {
         String orderInfo = "";
+        int receiptAmountEnd = 28;
         double totals = 0.0;
         for (int i = 0; i < orderList.size(); i++) {
+            if (orderList.get(i) instanceof ReceiptDetail detail) {
+                orderInfo += formatReceiptDetail(detail, receiptAmountEnd);
+                continue;
+            }
             String titleStart = "";
             String titleEnd = "";
             if (i > 0) {
@@ -196,6 +201,12 @@ public class PrintUtil4 {
 
                 }
             }
+            // 使用主商品金额的实际右边界，明细字号不同也按同一纸面列对齐。
+            if (StringUtil.isNotBlank(num) && StringUtil.isNotBlank(price) && title.endsWith(price)) {
+                String lastLine = title.substring(title.lastIndexOf("<BR>") < 0 ? 0 : title.lastIndexOf("<BR>") + 4);
+                int width = printedWidth(lastLine) * (isBig ? 2 : 1);
+                receiptAmountEnd = (width - 1) % 32 + 1;
+            }
             if (title.contains("-")||(title.contains("[")&&!title.contains("[满赠]"))) {
                 if (isBig) {
                     if (!titleStart.contains("-")) {
@@ -221,6 +232,49 @@ public class PrintUtil4 {
         }
         return orderInfo;
     }
+    /** 有明确父商品的明细行，独立开闭字号标签，避免名称补空格后触发走纸。 */
+    public static final class ReceiptDetail extends Order {
+        public ReceiptDetail(String name, String amount, boolean large) {
+            super(name, "", amount, large);
+        }
+    }
+
+    private static int printedWidth(String text) {
+        return text.getBytes(java.nio.charset.Charset.forName("GBK")).length;
+    }
+
+    private static String formatReceiptDetail(ReceiptDetail detail, int amountEnd) {
+        int scale = detail.getIsBig() ? 2 : 1;
+        int lineWidth = 32 / scale;
+        String name = detail.getTitle().stripLeading();
+        // 普通明细留一格，加价购的选项在此基础上再缩进。
+        String indent = " ".repeat(1 + detail.getTitle().length() - name.length());
+        StringBuilder line = new StringBuilder(itemInfosDetailStart).append(indent);
+        int used = indent.length();
+        for (int offset = 0; offset < name.length();) {
+            int codePoint = name.codePointAt(offset);
+            String character = Character.toString(codePoint);
+            int width = printedWidth(character);
+            if (used + width > lineWidth) {
+                line.append("<BR>").append(indent);
+                used = indent.length();
+            }
+            line.append(character);
+            used += width;
+            offset += Character.charCount(codePoint);
+        }
+        String amount = detail.getNum().trim();
+        if (!amount.isEmpty()) {
+            int column = Math.max(0, amountEnd / scale - amount.length());
+            if (name.startsWith("-【加价购】") || used >= column) {
+                line.append("<BR>");
+                used = 0;
+            }
+            line.append(" ".repeat(column - used)).append(amount);
+        }
+        return line.append(itemInfosDetailEnd).append("<BR>").toString();
+    }
+
     public static String getActivityOrder(List<Order> orderList, int b1, int b4, int b3, int b2) {
         String orderInfo = "";
         double totals = 0.0;
