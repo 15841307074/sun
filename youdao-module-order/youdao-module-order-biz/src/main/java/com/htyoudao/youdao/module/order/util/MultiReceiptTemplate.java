@@ -84,7 +84,7 @@ public class MultiReceiptTemplate {
     private static final String itemInfosAddEnd = "${itemInfoAddSizeStart}${itemInfosAddBlodStart}";
 
     private static final String RECEIPT_SEPARATOR = "--------------------------------\n";
-    private static final String ITEM_INFO_HEADER = "名称             数量   金额 <BR>";
+    private static final String ITEM_INFO_HEADER = PrintUtil4.formatReceiptColumns("名称", "数量", "金额", false, "") + "<BR>";
     private static final String ITEM_INFO_HEADER_K = "名称                   数量 <BR>";
     private static final String ADD_ITEM_HEADER = "------------加购商品------------\n";
 
@@ -399,8 +399,10 @@ public class MultiReceiptTemplate {
                 builder.append("优惠信息\n\n").append("${activityInfos}").append(RECEIPT_SEPARATOR);
             }
             if (hasCoupon) {
-                builder.append("${otherSizeStart}${otherBoldStart}").append(isBig ? "优惠券\t  " : "优惠券\t                 ")
-                        .append("-${coupon}\n${otherSizeEnd}${otherBoldEnd}");
+                builder.append("${otherSizeStart}${otherBoldStart}")
+                        .append(PrintUtil4.formatReceiptColumns("优惠券", "",
+                                "-" + formatAmount(bzOrder.getActivityDiscountAmount()), isBig, ""))
+                        .append("${otherSizeEnd}${otherBoldEnd}<BR>");
             }
 
         }
@@ -527,6 +529,7 @@ public class MultiReceiptTemplate {
         if (printerType == 2) {
             isXp = true;
         }
+        InformationVO totalInformation = null;
         int sortItme = 0;
         int sortAddItme = 0;
         Boolean isBig = false;
@@ -534,6 +537,7 @@ public class MultiReceiptTemplate {
         PrinterTomplateTypeEnum printerTomplateTypeEnum = PrinterTomplateTypeEnum.fromStatus(templateType);
         switch (printerTomplateTypeEnum) {
             case STORE:
+                totalInformation = printConfigVO.getStore().getTotalInformation();
                 sortItme = printConfigVO.getStore().getProductInformation().getSortingMethod();
                 sortAddItme = printConfigVO.getStore().getAdditionalPurchaseInformation().getSortingMethod();
                 if (printConfigVO.getStore().getOtherInformation().getTextSize() == 0) {
@@ -541,6 +545,7 @@ public class MultiReceiptTemplate {
                 }
                 break;
             case MEMBER:
+                totalInformation = printConfigVO.getMember().getTotalInformation();
                 sortItme = printConfigVO.getMember().getProductInformation().getSortingMethod();
                 sortAddItme = printConfigVO.getMember().getAdditionalPurchaseInformation().getSortingMethod();
                 if (printConfigVO.getMember().getOtherInformation().getTextSize() == 0) {
@@ -552,6 +557,7 @@ public class MultiReceiptTemplate {
                 sortAddItme = printConfigVO.getKitchen().getAdditionalPurchaseInformation().getSortingMethod();
                 break;
             case DELIVERY:
+                totalInformation = printConfigVO.getDelivery().getTotalInformation();
                 sortItme = printConfigVO.getDelivery().getProductInformation().getSortingMethod();
                 sortAddItme = printConfigVO.getDelivery().getAdditionalPurchaseInformation().getSortingMethod();
                 if (printConfigVO.getDelivery().getOtherInformation().getTextSize() == 0) {
@@ -588,13 +594,10 @@ public class MultiReceiptTemplate {
         }
         //拼接优惠活动
         //商品合计
-        List<BzOrderProductVO> totalGoods = new ArrayList<>();
-        BzOrderProductVO totalGoodsVO = new BzOrderProductVO();
-        totalGoodsVO.setGoodsName("商品合计");
-        totalGoodsVO.setGoodsShowPrice(bzOrder.getGoodsAmount());
-        totalGoodsVO.setGoodsNum(orderProductList.stream().mapToInt(BzOrderProductVO::getGoodsNum).sum() + bzOrderPurchases.size());
-        totalGoods.add(totalGoodsVO);
-        String totalItem = buildProductListFe(templateType, totalGoods, templateType, printConfigVO);
+        int totalQuantity = orderProductList.stream().mapToInt(BzOrderProductVO::getGoodsNum).sum() + bzOrderPurchases.size();
+        String totalItem = totalInformation == null ? "" : PrintUtil4.formatReceiptColumns(
+                "商品合计", totalQuantity + "份", formatAmount(bzOrder.getGoodsAmount()),
+                totalInformation.getTextSize() == 0, "") + "<BR>";
         //商品标签
         receipt = generateReceipt(receipt, templateType, printerType, pickUpNum
                 , itme, itmeAdd,
@@ -916,7 +919,8 @@ public class MultiReceiptTemplate {
         List<Order> orderList = new ArrayList<>();
         for (BzOrderProductVO item : orderProductList) {
             if (locationTYpe != 2) {
-                Order order = new Order(item.getGoodsName().trim(), item.getGoodsNum().toString(), item.getGoodsShowPrice().toString(), infoBig);
+                Order order = new PrintUtil4.ReceiptItem(item.getGoodsName().trim(), item.getGoodsNum().toString(),
+                        formatAmount(item.getGoodsShowPrice()), infoBig);
                 orderList.add(order);
                 if (StringUtils.isNotBlank(item.getSpecValues())) {
                     Order orderSpecValues = new Order(((item.getIsSingle() == 1) ? "[规格]" : "-") + item.getSpecValues(), " ", " ", infoDetailBig);
@@ -1045,7 +1049,8 @@ public class MultiReceiptTemplate {
         List<Order> orderList = new ArrayList<>();
         for (BzOrderPurchaseDO item : orderProductList) {
             if (locationTYpe != 2) {
-                Order order = new Order(item.getPurchaseName().trim(), "1", item.getPurchasePrice().toString(), infoBig);
+                Order order = new PrintUtil4.ReceiptItem(item.getPurchaseName().trim(), "1",
+                        formatAmount(item.getPurchasePrice()), infoBig);
                 orderList.add(order);
             } else {
                 Order order = new Order(item.getPurchaseName(), "1", "", infoBig);
@@ -1062,20 +1067,19 @@ public class MultiReceiptTemplate {
         // 构建 a 字符串
         PrinterTomplateTypeEnum printerTomplateTypeEnum = PrinterTomplateTypeEnum.fromStatus(templateType);
         Boolean infoBig = false;
-        Boolean infoDetailBig = false;
         switch (printerTomplateTypeEnum) {
             case STORE:
-                if (printConfigVO.getStore().getProductInformation().getTextSize() == 0) {
+                if (printConfigVO.getStore().getOtherInformation().getTextSize() == 0) {
                     infoBig = true;
                 }
                 break;
             case MEMBER:
-                if (printConfigVO.getMember().getProductInformation().getTextSize() == 0) {
+                if (printConfigVO.getMember().getOtherInformation().getTextSize() == 0) {
                     infoBig = true;
                 }
                 break;
             case DELIVERY:
-                if (printConfigVO.getDelivery().getProductInformation().getTextSize() == 0) {
+                if (printConfigVO.getDelivery().getOtherInformation().getTextSize() == 0) {
                     infoBig = true;
                 }
                 break;
@@ -1083,13 +1087,13 @@ public class MultiReceiptTemplate {
         List<Order> orderList = new ArrayList<>();
         for (BzOrderProductVO item : orderProductList) {
             if (item.getActivityType() == null && "拼单优惠".equals(item.getGoodsName()) && item.getGoodsShowPrice() != null) {
-                orderList.add(new Order(item.getGoodsName(), "", "-" + item.getGoodsShowPrice().abs().toPlainString(), infoBig));
+                orderList.add(new Order(item.getGoodsName(), "", "-" + formatAmount(item.getGoodsShowPrice().abs()), infoBig));
             } else if (item.getActivityType() != null) {
                 if (item.getActivityType() == 1||item.getActivityType() == 5||item.getActivityType() == 11) {
-                    Order order = new Order(item.getGoodsName().trim(), item.getGoodsNum() != null ? item.getGoodsNum().toString() : "", "-" + item.getGoodsShowPrice().toString(), infoBig);
+                    Order order = new Order(item.getGoodsName().trim(), item.getGoodsNum() != null ? item.getGoodsNum().toString() : "", "-" + formatAmount(item.getGoodsShowPrice().abs()), infoBig);
                     orderList.add(order);
                 }else {
-                    Order order = new Order("秒杀活动", item.getGoodsNum() != null ? item.getGoodsNum().toString() : "", "    -" + bzOrder.getPromotionDiscountAmount().toString(), infoBig);
+                    Order order = new Order("秒杀活动", item.getGoodsNum() != null ? item.getGoodsNum().toString() : "", "-" + formatAmount(bzOrder.getPromotionDiscountAmount()), infoBig);
                     // 检查是否已经有秒杀活动订单
                     boolean hasSeckillOrder = orderList != null && orderList.stream()
                             .anyMatch(o -> "秒杀活动".equals(o.getTitle()));
@@ -1100,7 +1104,11 @@ public class MultiReceiptTemplate {
                 }
             }
         }
-        return PrintUtil4.getActivityOrder(orderList, 16, 2, 3, 6, "  ");
+        return orderList.stream()
+                .map(row -> "${otherSizeStart}${otherBoldStart}"
+                        + PrintUtil4.formatReceiptColumns(row.getTitle(), "", row.getNum(), row.getIsBig(), "  ")
+                        + "${otherSizeEnd}${otherBoldEnd}<BR>")
+                .collect(Collectors.joining());
     }
 
     public static void main(String[] args) {

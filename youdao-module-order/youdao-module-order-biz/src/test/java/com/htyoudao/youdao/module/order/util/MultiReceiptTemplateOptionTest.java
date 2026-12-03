@@ -140,6 +140,57 @@ class MultiReceiptTemplateOptionTest {
         }
     }
 
+    @Test
+    void alignsProductsSubtotalAndDiscountsAcrossFontSizes() {
+        var order = new BzOrderDO();
+        order.setOrderType(0);
+        order.setOrderFrom(1);
+        order.setCreateTime(LocalDateTime.of(2026, 12, 3, 10, 0));
+        order.setPayAmount(new BigDecimal("44.10"));
+        order.setGoodsAmount(new BigDecimal("81.90"));
+        order.setActivityDiscountAmount(new BigDecimal("1.00"));
+        order.setOrderSn("TEST-COLUMNS");
+
+        var smallItem = new BzOrderProductVO();
+        smallItem.setGoodsName("鸡肉卷");
+        smallItem.setGoodsNum(1);
+        smallItem.setGoodsShowPrice(new BigDecimal("5"));
+        var longItem = new BzOrderProductVO();
+        longItem.setGoodsName("A款超长名称套餐拼盘附加配菜");
+        longItem.setGoodsNum(12);
+        longItem.setGoodsShowPrice(new BigDecimal("76.90"));
+        var activity = new BzOrderProductVO();
+        activity.setGoodsName("第二件半价（A款超长名称套餐拼盘附加配菜）");
+        activity.setGoodsShowPrice(new BigDecimal("36.8"));
+        activity.setActivityType(1);
+
+        for (boolean large : List.of(false, true)) {
+            var config = new PrintConfigVO();
+            config.getStore().getProductInformation().setTextSize(large ? 0 : 1);
+            config.getStore().getOtherInformation().setTextSize(large ? 1 : 0);
+            config.getStore().getTotalInformation().setTextSize(large ? 1 : 0);
+            String receipt = MultiReceiptTemplate.getTemplateYu(1, 1, config, order, List.of(smallItem, longItem),
+                    "A01", List.of(), new StoreDTO(), List.of(activity), 0);
+            int productScale = large ? 2 : 1;
+            int otherScale = large ? 1 : 2;
+            assertReceiptColumn(receipt, "5.00", 30, productScale);
+            assertReceiptColumn(receipt, "76.90", 30, productScale);
+            assertReceiptColumn(receipt, "81.90", 30, otherScale);
+            assertReceiptColumn(receipt, "-36.80", 30, otherScale);
+            assertReceiptColumn(receipt, "-1.00", 30, otherScale);
+            assertReceiptColumn(receipt, "1份", 18, productScale);
+            assertReceiptColumn(receipt, "12份", 18, productScale);
+            assertReceiptColumn(receipt, "13份", 18, otherScale);
+        }
+    }
+
+    private void assertReceiptColumn(String receipt, String value, int column, int scale) {
+        var matcher = java.util.regex.Pattern.compile("(?m)^[^\r\n]*?" + java.util.regex.Pattern.quote(value))
+                .matcher(receipt.replaceAll("<BR>", "\n").replaceAll("<[^>]+>", ""));
+        assertTrue(matcher.find(), receipt);
+        assertEquals(column, matcher.group().getBytes(java.nio.charset.Charset.forName("GBK")).length * scale, receipt);
+    }
+
     private void assertActivityBlock(String receipt) {
         assertTrue(receipt.matches("(?s).*优惠信息\n\n(?:<[^>]+>)*  买一送一.*-19\\.00.*<BR>--------------------------------\n.*"),
                 receipt);

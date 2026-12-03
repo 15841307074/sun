@@ -82,11 +82,22 @@ public class PrintUtil4 {
     //#########################################################################################################
 
     //orderList为数组  b1代表名称列占用字节  b2单价列 b3数量列 b4金额列-->这里的字节数可按自己需求自由改写，详细往上看112行调用实际例子运用
+    private static final int RECEIPT_LINE_WIDTH = 32;
+    private static final int QUANTITY_COLUMN_END = 18;
+    private static final int AMOUNT_COLUMN_END = 30;
+
     public static String getOrder(List<Order> orderList, int b1, int b4, int b3, int b2) {
         String orderInfo = "";
         int receiptAmountEnd = 28;
         double totals = 0.0;
         for (int i = 0; i < orderList.size(); i++) {
+            if (orderList.get(i) instanceof ReceiptItem item) {
+                receiptAmountEnd = AMOUNT_COLUMN_END;
+                String columns = formatReceiptColumns(item.getTitle(), item.getPrice() + "份", item.getNum(),
+                        item.getIsBig(), "");
+                orderInfo += (i == 0 ? "" : "<BR>") + itemInfosStart + columns + itemInfosEnd + "<BR>";
+                continue;
+            }
             if (orderList.get(i) instanceof ReceiptDetail detail) {
                 orderInfo += formatReceiptDetail(detail, receiptAmountEnd);
                 continue;
@@ -239,6 +250,53 @@ public class PrintUtil4 {
         }
     }
 
+    /** 主商品和加购商品的份数、金额按固定列排版。 */
+    public static final class ReceiptItem extends Order {
+        public ReceiptItem(String name, String quantity, String amount, boolean large) {
+            super(name, quantity, amount, large);
+        }
+    }
+
+    /** 按纸面宽度对齐，字号加倍时将可用字符列宽减半。 */
+    public static String formatReceiptColumns(String name, String quantity, String amount, boolean large, String indent) {
+        int scale = large ? 2 : 1;
+        int lineWidth = RECEIPT_LINE_WIDTH / scale;
+        StringBuilder text = new StringBuilder(indent);
+        int used = printedWidth(indent);
+        for (int offset = 0; offset < name.length();) {
+            int codePoint = name.codePointAt(offset);
+            String character = Character.toString(codePoint);
+            int width = printedWidth(character);
+            if (used + width > lineWidth) {
+                text.append("<BR>").append(indent);
+                used = printedWidth(indent);
+            }
+            text.append(character);
+            used += width;
+            offset += Character.charCount(codePoint);
+        }
+
+        if (!quantity.isEmpty()) {
+            int quantityStart = QUANTITY_COLUMN_END / scale - printedWidth(quantity);
+            used = appendReceiptColumn(text, quantity, quantityStart, used);
+        }
+        if (!amount.isEmpty()) {
+            int amountStart = AMOUNT_COLUMN_END / scale - printedWidth(amount);
+            appendReceiptColumn(text, amount, amountStart, used);
+        }
+        return text.toString();
+    }
+
+    private static int appendReceiptColumn(StringBuilder text, String value, int column, int used) {
+        int start = Math.max(0, column);
+        if (used > 0 && used >= start) {
+            text.append("<BR>");
+            used = 0;
+        }
+        text.append(" ".repeat(start - used)).append(value);
+        return start + printedWidth(value);
+    }
+
     private static int printedWidth(String text) {
         return text.getBytes(java.nio.charset.Charset.forName("GBK")).length;
     }
@@ -286,10 +344,6 @@ public class PrintUtil4 {
     }
 
     public static String getActivityOrder(List<Order> orderList, int b1, int b4, int b3, int b2) {
-        return getActivityOrder(orderList, b1, b4, b3, b2, "");
-    }
-
-    public static String getActivityOrder(List<Order> orderList, int b1, int b4, int b3, int b2, String indent) {
         String orderInfo = "";
         double totals = 0.0;
         for (int i = 0; i < orderList.size(); i++) {
@@ -301,7 +355,7 @@ public class PrintUtil4 {
             if (i < orderList.size() - 1) {
                 titleEnd = orderList.get(i + 1).getTitle();
             }
-            String title = indent + orderList.get(i).getTitle();
+            String title = orderList.get(i).getTitle();
             String num = orderList.get(i).getPrice();
             String price = orderList.get(i).getNum();
             Boolean isBig = orderList.get(i).getIsBig();
