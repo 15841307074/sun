@@ -1,13 +1,16 @@
 package com.htyoudao.youdao.module.order.util;
 
+import com.htyoudao.youdao.module.order.controller.admin.order.vo.BzOrderProductVO;
 import com.htyoudao.youdao.module.order.controller.print.VO.PrintConfigVO;
 import com.htyoudao.youdao.module.order.dal.dataobject.order.BzOrderDO;
 import com.htyoudao.youdao.module.order.dal.dataobject.order.ReceiptOption;
 import org.junit.jupiter.api.Test;
+import com.htyoudao.youdao.module.system.api.store.dto.StoreDTO;
 import com.htyoudao.youdao.module.order.util.feie.Order;
 import com.htyoudao.youdao.module.order.util.feie.PrintUtil4;
 import java.math.BigDecimal;
 import java.util.List;
+import java.time.LocalDateTime;
 import static org.junit.jupiter.api.Assertions.*;
 
 class MultiReceiptTemplateOptionTest {
@@ -104,20 +107,47 @@ class MultiReceiptTemplateOptionTest {
     }
 
     @Test
-    void groupsActivitiesAndCouponButOmitsEmptyDiscountSections() {
+    void printsDiscountSectionOnlyForActivityRowsAndKeepsTheCouponSeparate() {
         var order = new BzOrderDO();
         order.setOrderType(0);
-        for (boolean large : List.of(false, true)) {
+        order.setOrderFrom(1);
+        order.setCreateTime(LocalDateTime.of(2026, 12, 3, 10, 0));
+        order.setPayAmount(new BigDecimal("19.00"));
+        order.setGoodsAmount(new BigDecimal("38.00"));
+        order.setOrderSn("TEST-RECEIPT");
+
+        var activity = new BzOrderProductVO();
+        activity.setGoodsName("买一送一(单规格商品)");
+        activity.setGoodsNum(2);
+        activity.setGoodsShowPrice(new BigDecimal("19.00"));
+        activity.setActivityType(1);
+
+        for (int printerType : List.of(1, 2)) {
             order.setActivityDiscountAmount(BigDecimal.ZERO);
-            assertFalse(template(order, large, false).contains("优惠信息"));
-            order.setActivityDiscountAmount(BigDecimal.TEN);
-            String receipt = template(order, large, true);
-            assertTrue(receipt.contains("优惠信息\n--------------------------------\n${activityInfos}"));
-            assertTrue(receipt.contains("-${coupon}"));
+            assertFalse(receipt(order, printerType, List.of()).contains("优惠信息"));
+            String activityOnly = receipt(order, printerType, List.of(activity));
+            assertFalse(activityOnly.contains("优惠券"), activityOnly);
+            assertActivityBlock(activityOnly);
+
+            order.setActivityDiscountAmount(new BigDecimal("5.00"));
+            String couponOnly = receipt(order, printerType, List.of());
+            assertFalse(couponOnly.contains("优惠信息"), couponOnly);
+            assertTrue(couponOnly.contains("优惠券") && couponOnly.contains("-5.00"), couponOnly);
+
+            String both = receipt(order, printerType, List.of(activity));
+            assertActivityBlock(both);
+            assertTrue(both.indexOf("优惠券") > both.indexOf("<BR>--------------------------------\n", both.indexOf("优惠信息")), both);
         }
     }
 
-    private String template(BzOrderDO order, boolean large, boolean activity) {
-        return MultiReceiptTemplate.getTemplate(1, false, false, false, false, large, activity, 0, order, false);
+    private void assertActivityBlock(String receipt) {
+        assertTrue(receipt.matches("(?s).*优惠信息\n\n(?:<[^>]+>)*  买一送一.*-19\\.00.*<BR>--------------------------------\n.*"),
+                receipt);
+    }
+
+    private String receipt(BzOrderDO order, int printerType,
+                           List<BzOrderProductVO> activities) {
+        return MultiReceiptTemplate.getTemplateYu(1, printerType, new PrintConfigVO(), order,
+                List.of(), "A01", List.of(), new StoreDTO(), activities, 0);
     }
 }

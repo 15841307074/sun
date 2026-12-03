@@ -395,13 +395,12 @@ public class MultiReceiptTemplate {
                         .append("${packagingFee}\n${otherSizeEnd}${otherBoldEnd}");
             }
             boolean hasCoupon = bzOrder.getActivityDiscountAmount() != null && bzOrder.getActivityDiscountAmount().signum() > 0;
-            if (isActivity || hasCoupon) {
-                builder.append("优惠信息\n").append(RECEIPT_SEPARATOR);
-                if (isActivity) builder.append("${activityInfos}");
-                if (hasCoupon) {
-                    builder.append("${otherSizeStart}${otherBoldStart}").append(isBig ? "优惠券\t  " : "优惠券\t                 ")
-                            .append("-${coupon}\n${otherSizeEnd}${otherBoldEnd}");
-                }
+            if (isActivity) {
+                builder.append("优惠信息\n\n").append("${activityInfos}").append(RECEIPT_SEPARATOR);
+            }
+            if (hasCoupon) {
+                builder.append("${otherSizeStart}${otherBoldStart}").append(isBig ? "优惠券\t  " : "优惠券\t                 ")
+                        .append("-${coupon}\n${otherSizeEnd}${otherBoldEnd}");
             }
 
         }
@@ -1101,7 +1100,7 @@ public class MultiReceiptTemplate {
                 }
             }
         }
-        return PrintUtil4.getActivityOrder(orderList, 16, 2, 3, 6);
+        return PrintUtil4.getActivityOrder(orderList, 16, 2, 3, 6, "  ");
     }
 
     public static void main(String[] args) {

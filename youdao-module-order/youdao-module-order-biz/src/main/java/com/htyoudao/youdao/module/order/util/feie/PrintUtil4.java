@@ -286,6 +286,10 @@ public class PrintUtil4 {
     }
 
     public static String getActivityOrder(List<Order> orderList, int b1, int b4, int b3, int b2) {
+        return getActivityOrder(orderList, b1, b4, b3, b2, "");
+    }
+
+    public static String getActivityOrder(List<Order> orderList, int b1, int b4, int b3, int b2, String indent) {
         String orderInfo = "";
         double totals = 0.0;
         for (int i = 0; i < orderList.size(); i++) {
@@ -297,7 +301,7 @@ public class PrintUtil4 {
             if (i < orderList.size() - 1) {
                 titleEnd = orderList.get(i + 1).getTitle();
             }
-            String title = orderList.get(i).getTitle();
+            String title = indent + orderList.get(i).getTitle();
             String num = orderList.get(i).getPrice();
             String price = orderList.get(i).getNum();
             Boolean isBig = orderList.get(i).getIsBig();
