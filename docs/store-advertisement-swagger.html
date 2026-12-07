@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>门店广告图 API - Swagger</title>
+<style>
+:root{--ink:#202c39;--line:#d4dce5;--page:#f6f8fa;--paper:#fff;--get:#2476b6;--post:#237b56;--put:#9a560a;--delete:#b42c33}
+*{box-sizing:border-box} body{margin:0;color:var(--ink);background:var(--page);font:14px/1.6 "Microsoft YaHei","PingFang SC",Arial,sans-serif}
+header{background:#17212b;color:white;padding:25px max(22px,calc((100% - 1120px)/2));border-bottom:4px solid #49cc90}
+header h1{margin:0;font-size:27px} header p{margin:.3rem 0;color:#cbd5e1}
+main{max-width:1160px;margin:auto;padding:20px 20px 48px} h2{margin:25px 0 12px;border-bottom:1px solid var(--line);padding-bottom:6px}
+h3{margin:16px 0 5px;font-size:16px} p{margin:.5em 0} code{font-family:Consolas,monospace;overflow-wrap:anywhere}
+.intro,.schema{padding:15px 18px;background:var(--paper);border:1px solid var(--line);border-radius:5px;margin-bottom:12px}
+.operation{margin:9px 0;border:1px solid var(--accent);border-radius:5px;background:var(--wash);overflow:hidden}
+.get{--accent:var(--get);--wash:#edf7ff}.post{--accent:var(--post);--wash:#eff9f4}.put{--accent:var(--put);--wash:#fff7e9}.delete{--accent:var(--delete);--wash:#fff0f1}
+summary{padding:9px;display:grid;grid-template-columns:76px 1fr minmax(170px,0.55fr) 20px;align-items:center;gap:10px;font-weight:600;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}summary::after{content:"⌄";text-align:center}details[open]>summary::after{content:"⌃"}
+.method{display:block;color:white;background:var(--accent);text-align:center;border-radius:3px;padding:5px}
+.operation section{padding:13px 16px;background:white;border-top:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;margin:8px 0 14px;background:white}
+td,th{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top;overflow-wrap:anywhere} th{background:#eef2f6}
+pre{margin:6px 0 14px;padding:12px;background:#263238;color:#f5f7ff;border-radius:4px;overflow:auto;font:13px/1.55 Consolas,monospace}
+button{font:inherit;background:white;border:1px solid var(--line);border-radius:4px;padding:6px 11px;cursor:pointer;margin:4px 6px 0 0} footer{margin:25px 0;color:#58677a}
+@media(max-width:740px){main{padding:12px}summary{grid-template-columns:64px 1fr 18px;gap:7px}summary span:nth-of-type(2){grid-column:2;grid-row:2}summary::after{grid-column:3;grid-row:1}td,th{padding:5px}}
+</style></head>
+<body><header><h1>门店广告图 API</h1><p>OpenAPI 3.0.3 · 管理后台与广告机</p></header>
+<main><div class="intro"><strong>接入约定</strong>
+<p>请求使用登录凭证 <code>Authorization: Bearer &lt;token&gt;</code> 及 <code>business-id</code>。网关前缀按环境配置。</p>
+<p>成功时 <code>code = 0</code>。ID 和刷新版本请按字符串处理，<code>lastPublishedAt</code> 使用毫秒时间戳。</p>
+<p>先初始化项目默认图，再启用 <code>system.store.advertisement.enabled</code>。广告机使用独立取图接口和缓存。</p>
+<button id="expand" type="button">展开所有接口</button><button id="collapse" type="button">折叠所有接口</button><button id="export" type="button">下载 OpenAPI JSON</button></div>
+<h2>管理后台</h2>
+<details class="operation get"><summary><span class="method">GET</span><code>/admin-api/system/store/advertisement/page</code><span>分页查询广告图</span></summary><section><p>系统默认图优先展示，分页记录不返回关联门店 ID。</p><p><strong>权限</strong> system:store:query</p><h3>参数</h3><table><thead><tr><th>位置</th><th>字段</th><th>必填</th><th>类型</th><th>说明</th><th>示例</th></tr></thead><tbody><tr><td>header</td><td>business-id</td><td>是</td><td>string</td><td>登录账号当前操作的项目</td><td>10</td></tr><tr><td>query</td><td>pageNo</td><td>否</td><td>integer</td><td>页码</td><td>1</td></tr><tr><td>query</td><td>pageSize</td><td>否</td><td>integer</td><td>每页条数</td><td>20</td></tr></tbody></table>
+<h3>响应示例</h3><p>成功</p><pre>{
+  &quot;code&quot;: 0,
+  &quot;msg&quot;: &quot;&quot;,
+  &quot;data&quot;: {
+    &quot;list&quot;: [
+      {
+        &quot;id&quot;: &quot;81&quot;,
+        &quot;name&quot;: &quot;午餐扫码点餐&quot;,
+        &quot;imageUrl&quot;: &quot;https://static.example.com/advertisement/banner.jpg&quot;,
+        &quot;type&quot;: &quot;QR_ORDER&quot;,
+        &quot;scope&quot;: &quot;SELECTED&quot;,
+        &quot;storeIds&quot;: [],
+        &quot;defaultFlag&quot;: false,
+        &quot;publishStatus&quot;: &quot;PUBLISHED&quot;,
+        &quot;lastPublishedAt&quot;: 1796610600000,
+        &quot;storeCount&quot;: 2,
+        &quot;canEdit&quot;: true,
+        &quot;canDelete&quot;: true,
+        &quot;canPublish&quot;: false
+      }
+    ],
+    &quot;total&quot;: 1,
+    &quot;afterKey&quot;: null
+  }
+}</pre></section></details>
+<details class="operation get"><summary><span class="method">GET</span><code>/admin-api/system/store/advertisement/get</code><span>查询广告详情</span></summary><section><p>用于编辑回显。当前账号允许操作时返回已选门店。</p><p><strong>权限</strong> system:store:query</p><h3>参数</h3><table><thead><tr><th>位置</th><th>字段</th><th>必填</th><th>类型</th><th>说明</th><th>示例</th></tr></thead><tbody><tr><td>header</td><td>business-id</td><td>是</td><td>string</td><td>登录账号当前操作的项目</td><td>10</td></tr><tr><td>query</td><td>id</td><td>是</td><td>string</td><td>正整数编号，按字符串传输</td><td>81</td></tr></tbody></table>
+<h3>响应示例</h3><p>成功</p><pre>{
+  &quot;code&quot;: 0,
+  &quot;msg&quot;: &quot;&quot;,
+  &quot;data&quot;: {
+    &quot;id&quot;: &quot;81&quot;,
+    &quot;name&quot;: &quot;午餐扫码点餐&quot;,
+    &quot;imageUrl&quot;: &quot;https://static.example.com/advertisement/banner.jpg&quot;,
+    &quot;type&quot;: &quot;QR_ORDER&quot;,
+    &quot;scope&quot;: &quot;SELECTED&quot;,
+    &quot;storeIds&quot;: [
+      &quot;1001&quot;,
+      &quot;1002&quot;
+    ],
+    &quot;defaultFlag&quot;: false,
+    &quot;publishStatus&quot;: &quot;PUBLISHED&quot;,
+    &quot;lastPublishedAt&quot;: 1796610600000,
+    &quot;storeCount&quot;: 2,
+    &quot;canEdit&quot;: true,
+    &quot;canDelete&quot;: true,
+    &quot;canPublish&quot;: false
+  }
+}</pre></section></details>
+<details class="operation post"><summary><span class="method">POST</span><code>/admin-api/system/store/advertisement/upload</code><span>上传广告图片</span></summary><section><p>提交 multipart/form-data 的 file 字段。仅支持 JPG、PNG，大小不超过 5 MB。新素材首次保存需在上传后的 24 小时内。</p><p><strong>权限</strong> system:store:add 或 system:store:update</p><h3>参数</h3><table><thead><tr><th>位置</th><th>字段</th><th>必填</th><th>类型</th><th>说明</th><th>示例</th></tr></thead><tbody><tr><td>header</td><td>business-id</td><td>是</td><td>string</td><td>登录账号当前操作的项目</td><td>10</td></tr></tbody></table>
+<h3>请求体 <code>multipart/form-data</code></h3><table><thead><tr><th>字段</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>file</td><td>是</td><td>string · binary</td><td>JPG 或 PNG，最大 5 MB</td></tr></tbody></table>
+<h3>响应示例</h3><p>成功</p><pre>{
+  &quot;code&quot;: 0,
+  &quot;msg&quot;: &quot;&quot;,
+  &quot;data&quot;: &quot;https://static.example.com/advertisement/banner.jpg&quot;
+}</pre></section></details>
+<details class="operation post"><summary><span class="method">POST</span><code>/admin-api/system/store/advertisement/create</code><span>创建广告草稿</span></summary><section><p>创建后为 DRAFT，手动发布后才生效。选择全部门店需要当前项目的全量门店权限。</p><p><strong>权限</strong> system:store:add</p><h3>参数</h3><table><thead><tr><th>位置</th><th>字段</th><th>必填</th><th>类型</th><th>说明</th><th>示例</th></tr></thead><tbody><tr><td>header</td><td>business-id</td><td>是</td><td>string</td><td>登录账号当前操作的项目</td><td>10</td></tr></tbody></table>
+<h3>请求体 <code>application/json</code></h3><table><thead><tr><th>字段</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>name</td><td>是</td><td>string</td><td>广告名称，最多 20 字</td></tr><tr><td>imageUrl</td><td>是</td><td>string</td><td>广告图上传接口返回的图片地址</td></tr><tr><td>type</td><td>是</td><td>string</td><td>IMAGE 普通图片，QR_ORDER 扫码点餐</td></tr><tr><td>scope</td><td>是</td><td>string</td><td>ALL 全部门店，SELECTED 指定门店</td></tr><tr><td>storeIds</td><td>条件或可选</td><td>array</td><td>指定门店 ID，SELECTED 至少传一家</td></tr></tbody></table>
+<p>指定门店</p><pre>{
+  &quot;name&quot;: &quot;午餐扫码点餐&quot;,
+  &quot;imageUrl&quot;: &quot;https://static.example.com/advertisement/banner.jpg&quot;,
+  &quot;type&quot;: &quot;QR_ORDER&quot;,
+  &quot;scope&quot;: &quot;SELECTED&quot;,
+  &quot;storeIds&quot;: [
+    &quot;1001&quot;,
+    &quot;1002&quot;
+  ]
+}</pre>
+<h3>响应示例</h3><p>成功</p><pre>{
+  &quot;code&quot;: 0,
+  &quot;msg&quot;: &quot;&quot;,
+  &quot;data&quot;: &quot;81&quot;
+}</pre></section></details>
+<details class="operation put"><summary><span class="method">PUT</span><code>/admin-api/system/store/advertisement/update</code><span>保存广告修改</span></summary><section><p>编辑已发布的自定义图会刷新发布时间和受影响门店。默认图只提交 id 和 imageUrl。</p><p><strong>权限</strong> system:store:update</p><h3>参数</h3><table><thead><tr><th>位置</th><th>字段</th><th>必填</th><th>类型</th><th>说明</th><th>示例</th></tr></thead><tbody><tr><td>header</td><td>business-id</td><td>是</td><td>string</td><td>登录账号当前操作的项目</td><td>10</td></tr></tbody></table>
+<h3>请求体 <code>application/json</code></h3><h4>UpdateCustomAd</h4><table><thead><tr><th>字段</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>id</td><td>是</td><td>string</td><td>正整数编号，按字符串传输</td></tr><tr><td>name</td><td>是</td><td>string</td><td>广告名称，最多 20 字</td></tr><tr><td>imageUrl</td><td>是</td><td>string</td><td>广告图上传接口返回的图片地址</td></tr><tr><td>type</td><td>是</td><td>string</td><td>IMAGE 普通图片，QR_ORDER 扫码点餐</td></tr><tr><td>scope</td><td>是</td><td>string</td><td>ALL 全部门店，SELECTED 指定门店</td></tr><tr><td>storeIds</td><td>条件或可选</td><td>array</td><td>指定门店 ID，SELECTED 至少传一家</td></tr></tbody></table><h4>UpdateDefaultAd</h4><table><thead><tr><th>字段</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>id</td><td>是</td><td>string</td><td>正整数编号，按字符串传输</td></tr><tr><td>imageUrl</td><td>是</td><td>string</td><td>广告图上传接口返回的图片地址</td></tr></tbody></table>
+<p>自定义图</p><pre>{
+  &quot;id&quot;: &quot;81&quot;,
+  &quot;name&quot;: &quot;午餐扫码点餐&quot;,
+  &quot;imageUrl&quot;: &quot;https://static.example.com/advertisement/banner.jpg&quot;,
+  &quot;type&quot;: &quot;QR_ORDER&quot;,
+  &quot;scope&quot;: &quot;SELECTED&quot;,
+  &quot;storeIds&quot;: [
+    &quot;1001&quot;,
+    &quot;1002&quot;
+  ]
+}</pre>
+<p>默认图</p><pre>{
+  &quot;id&quot;: &quot;1&quot;,
+  &quot;imageUrl&quot;: &quot;https://static.example.com/advertisement/banner.jpg&quot;
+}</pre>
+<h3>响应示例</h3><p>已发布</p><pre>{
+  &quot;code&quot;: 0,
+  &quot;msg&quot;: &quot;&quot;,
+  &quot;data&quot;: {
+    &quot;publishStatus&quot;: &quot;PUBLISHED&quot;,
+    &quot;lastPublishedAt&quot;: 1796610600000,
+    &quot;refreshVersion&quot;: &quot;205&quot;
+  }
+}</pre><p>草稿</p><pre>{
+  &quot;code&quot;: 0,
+  &quot;msg&quot;: &quot;&quot;,
+  &quot;data&quot;: {
+    &quot;publishStatus&quot;: &quot;DRAFT&quot;,
+    &quot;lastPublishedAt&quot;: null,
+    &quot;refreshVersion&quot;: null
+  }
+}</pre></section></details>
+<details class="operation put"><summary><span class="method">PUT</span><code>/admin-api/system/store/advertisement/publish</code><span>发布广告图</span></summary><section><p>发布后不可关闭。重复发布保留原时间，此时 refreshVersion 为空。</p><p><strong>权限</strong> system:store:update</p><h3>参数</h3><table><thead><tr><th>位置</th><th>字段</th><th>必填</th><th>类型</th><th>说明</th><th>示例</th></tr></thead><tbody><tr><td>header</td><td>business-id</td><td>是</td><td>string</td><td>登录账号当前操作的项目</td><td>10</td></tr></tbody></table>
+<h3>请求体 <code>application/json</code></h3><table><thead><tr><th>字段</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>id</td><td>是</td><td>string</td><td>正整数编号，按字符串传输</td></tr></tbody></table>
+<p>发布</p><pre>{
+  &quot;id&quot;: &quot;81&quot;
+}</pre>
+<h3>响应示例</h3><p>成功</p><pre>{
+  &quot;code&quot;: 0,
+  &quot;msg&quot;: &quot;&quot;,
+  &quot;data&quot;: {
+    &quot;publishStatus&quot;: &quot;PUBLISHED&quot;,
+    &quot;lastPublishedAt&quot;: 1796610600000,
+    &quot;refreshVersion&quot;: &quot;205&quot;
+  }
+}</pre><p>重复发布</p><pre>{
+  &quot;code&quot;: 0,
+  &quot;msg&quot;: &quot;&quot;,
+  &quot;data&quot;: {
+    &quot;publishStatus&quot;: &quot;PUBLISHED&quot;,
+    &quot;lastPublishedAt&quot;: 1796610600000,
+    &quot;refreshVersion&quot;: null
+  }
+}</pre></section></details>
+<details class="operation delete"><summary><span class="method">DELETE</span><code>/admin-api/system/store/advertisement/delete</code><span>删除自定义广告</span></summary><section><p>由前端做二次确认。删除已发布广告后重新匹配该广告原覆盖门店。系统默认图受保护。</p><p><strong>权限</strong> system:store:delete</p><h3>参数</h3><table><thead><tr><th>位置</th><th>字段</th><th>必填</th><th>类型</th><th>说明</th><th>示例</th></tr></thead><tbody><tr><td>header</td><td>business-id</td><td>是</td><td>string</td><td>登录账号当前操作的项目</td><td>10</td></tr><tr><td>query</td><td>id</td><td>是</td><td>string</td><td>正整数编号，按字符串传输</td><td>81</td></tr></tbody></table>
+<h3>响应示例</h3><p>成功</p><pre>{
+  &quot;code&quot;: 0,
+  &quot;msg&quot;: &quot;&quot;,
+  &quot;data&quot;: {
+    &quot;publishStatus&quot;: &quot;DELETED&quot;,
+    &quot;lastPublishedAt&quot;: 1796610600000,
+    &quot;refreshVersion&quot;: &quot;206&quot;
+  }
+}</pre></section></details>
+<details class="operation post"><summary><span class="method">POST</span><code>/admin-api/system/store/advertisement/preview</code><span>预览广告和二维码</span></summary><section><p>支持未保存素材预览。扫码点餐图在图片中央叠加该门店二维码，门店缺码时预览默认图。</p><p><strong>权限</strong> system:store:query</p><h3>参数</h3><table><thead><tr><th>位置</th><th>字段</th><th>必填</th><th>类型</th><th>说明</th><th>示例</th></tr></thead><tbody><tr><td>header</td><td>business-id</td><td>是</td><td>string</td><td>登录账号当前操作的项目</td><td>10</td></tr></tbody></table>
+<h3>请求体 <code>application/json</code></h3><table><thead><tr><th>字段</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>imageUrl</td><td>是</td><td>string</td><td>广告图上传接口返回的图片地址</td></tr><tr><td>type</td><td>是</td><td>string</td><td>IMAGE 普通图片，QR_ORDER 扫码点餐</td></tr><tr><td>storeId</td><td>是</td><td>string</td><td>正整数编号，按字符串传输</td></tr></tbody></table>
+<p>预览</p><pre>{
+  &quot;imageUrl&quot;: &quot;https://static.example.com/advertisement/banner.jpg&quot;,
+  &quot;type&quot;: &quot;QR_ORDER&quot;,
+  &quot;storeId&quot;: &quot;1001&quot;
+}</pre>
+<h3>响应示例</h3><p>扫码图</p><pre>{
+  &quot;code&quot;: 0,
+  &quot;msg&quot;: &quot;&quot;,
+  &quot;data&quot;: {
+    &quot;imageUrl&quot;: &quot;https://static.example.com/advertisement/banner.jpg&quot;,
+    &quot;qrCodeUrl&quot;: &quot;https://static.example.com/store/1001.png&quot;,
+    &quot;renderMode&quot;: &quot;QR_OVERLAY_CENTER&quot;,
+    &quot;missingQrCode&quot;: false
+  }
+}</pre><p>缺码回退</p><pre>{
+  &quot;code&quot;: 0,
+  &quot;msg&quot;: &quot;&quot;,
+  &quot;data&quot;: {
+    &quot;imageUrl&quot;: &quot;https://static.example.com/advertisement/default.png&quot;,
+    &quot;qrCodeUrl&quot;: null,
+    &quot;renderMode&quot;: &quot;IMAGE&quot;,
+    &quot;missingQrCode&quot;: true
+  }
+}</pre></section></details>
+<details class="operation get"><summary><span class="method">GET</span><code>/admin-api/system/store/advertisement/refresh-status</code><span>查询缓存刷新进度</span></summary><section><p>PENDING 待刷新，RETRYING 待重试，DONE 已完成。只查询当前项目的任务。</p><p><strong>权限</strong> system:store:query</p><h3>参数</h3><table><thead><tr><th>位置</th><th>字段</th><th>必填</th><th>类型</th><th>说明</th><th>示例</th></tr></thead><tbody><tr><td>header</td><td>business-id</td><td>是</td><td>string</td><td>登录账号当前操作的项目</td><td>10</td></tr><tr><td>query</td><td>refreshVersion</td><td>是</td><td>string</td><td>正整数编号，按字符串传输</td><td>205</td></tr></tbody></table>
+<h3>响应示例</h3><p>成功</p><pre>{
+  &quot;code&quot;: 0,
+  &quot;msg&quot;: &quot;&quot;,
+  &quot;data&quot;: &quot;DONE&quot;
+}</pre></section></details>
+<h2>广告机</h2>
+<details class="operation get"><summary><span class="method">GET</span><code>/app-api/system/store/advertisement/effective</code><span>广告机读取生效广告</span></summary><section><p>使用门店账号并校验门店可见权限。仅返回最新一条生效广告。繁忙或取图超时可能返回空数据，设备可继续展示上次保存的图。</p><p><strong>权限</strong> 门店账号登录及指定门店权限</p><h3>参数</h3><table><thead><tr><th>位置</th><th>字段</th><th>必填</th><th>类型</th><th>说明</th><th>示例</th></tr></thead><tbody><tr><td>header</td><td>business-id</td><td>是</td><td>string</td><td>登录账号当前操作的项目</td><td>10</td></tr><tr><td>query</td><td>storeId</td><td>是</td><td>string</td><td>正整数编号，按字符串传输</td><td>1001</td></tr></tbody></table>
+<h3>响应示例</h3><p>扫码广告</p><pre>{
+  &quot;code&quot;: 0,
+  &quot;msg&quot;: &quot;&quot;,
+  &quot;data&quot;: {
+    &quot;adId&quot;: &quot;81&quot;,
+    &quot;imageUrl&quot;: &quot;https://static.example.com/advertisement/banner.jpg&quot;,
+    &quot;type&quot;: &quot;QR_ORDER&quot;,
+    &quot;qrCodeUrl&quot;: &quot;https://static.example.com/store/1001.png&quot;,
+    &quot;lastPublishedAt&quot;: 1796610600000,
+    &quot;defaultFlag&quot;: false,
+    &quot;version&quot;: &quot;205&quot;
+  }
+}</pre><p>暂缺</p><pre>{
+  &quot;code&quot;: 0,
+  &quot;msg&quot;: &quot;&quot;,
+  &quot;data&quot;: null
+}</pre></section></details>
+<h2>响应模型</h2><div class="schema"><strong>AdEntry</strong><table><thead><tr><th>字段</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>id</td><td>条件或可选</td><td>string</td><td>正整数编号，按字符串传输</td></tr><tr><td>name</td><td>条件或可选</td><td>string</td><td>广告名称，最多 20 字</td></tr><tr><td>imageUrl</td><td>条件或可选</td><td>string</td><td>广告图上传接口返回的图片地址</td></tr><tr><td>type</td><td>条件或可选</td><td>string</td><td>IMAGE 普通图片，QR_ORDER 扫码点餐</td></tr><tr><td>scope</td><td>条件或可选</td><td>string</td><td>ALL 全部门店，SELECTED 指定门店</td></tr><tr><td>storeIds</td><td>条件或可选</td><td>array</td><td>编辑详情按权限返回，分页列表为空数组</td></tr><tr><td>defaultFlag</td><td>条件或可选</td><td>boolean</td><td>系统默认图</td></tr><tr><td>publishStatus</td><td>条件或可选</td><td>string</td><td>当前发布状态</td></tr><tr><td>lastPublishedAt</td><td>条件或可选</td><td>integer · int64 / null</td><td>最后发布时间，毫秒时间戳，草稿为空</td></tr><tr><td>storeCount</td><td>条件或可选</td><td>integer · int64</td><td>适用门店数量</td></tr><tr><td>canEdit</td><td>条件或可选</td><td>boolean</td><td>范围允许编辑</td></tr><tr><td>canDelete</td><td>条件或可选</td><td>boolean</td><td>范围允许删除</td></tr><tr><td>canPublish</td><td>条件或可选</td><td>boolean</td><td>范围允许发布</td></tr></tbody></table></div><div class="schema"><strong>AdChange</strong><table><thead><tr><th>字段</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>publishStatus</td><td>条件或可选</td><td>string</td><td>操作后的业务状态</td></tr><tr><td>lastPublishedAt</td><td>条件或可选</td><td>integer · int64 / null</td><td>最后发布时间，毫秒时间戳，草稿为空</td></tr><tr><td>refreshVersion</td><td>条件或可选</td><td>string / null</td><td>刷新版本，无任务时为空</td></tr></tbody></table></div><div class="schema"><strong>PreviewResult</strong><table><thead><tr><th>字段</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>imageUrl</td><td>条件或可选</td><td>string</td><td>最终预览图，缺码时为默认图</td></tr><tr><td>qrCodeUrl</td><td>条件或可选</td><td>string / null</td><td>门店点餐码</td></tr><tr><td>renderMode</td><td>条件或可选</td><td>string</td><td>前端组合方式</td></tr><tr><td>missingQrCode</td><td>条件或可选</td><td>boolean</td><td>是否因缺码回退</td></tr></tbody></table></div><div class="schema"><strong>EffectiveAd</strong><table><thead><tr><th>字段</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>adId</td><td>条件或可选</td><td>string</td><td>正整数编号，按字符串传输</td></tr><tr><td>imageUrl</td><td>条件或可选</td><td>string</td><td>最终展示图地址</td></tr><tr><td>type</td><td>条件或可选</td><td>string</td><td>IMAGE 普通图片，QR_ORDER 扫码点餐</td></tr><tr><td>qrCodeUrl</td><td>条件或可选</td><td>string / null</td><td>门店点餐码</td></tr><tr><td>lastPublishedAt</td><td>条件或可选</td><td>integer · int64 / null</td><td>最后发布时间，毫秒时间戳，草稿为空</td></tr><tr><td>defaultFlag</td><td>条件或可选</td><td>boolean</td><td>是否回退到默认图</td></tr><tr><td>version</td><td>条件或可选</td><td>string</td><td>缓存版本</td></tr></tbody></table></div><div class="schema"><strong>AdPage</strong><table><thead><tr><th>字段</th><th>必填</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td>list</td><td>条件或可选</td><td>array</td><td>广告列表</td></tr><tr><td>total</td><td>条件或可选</td><td>integer · int64</td><td>分页总记录数</td></tr><tr><td>afterKey</td><td>条件或可选</td><td>object / null</td><td>通用分页字段，本接口为空</td></tr></tbody></table></div>
+<h2>表结构与缓存</h2><p>广告功能首次上线新增三张表。独立缓存调整复用这三张表。</p>
+<table><thead><tr><th>表名</th><th>用途</th></tr></thead><tbody><tr><td>system_store_advertisement</td><td>保存广告配置、默认图、适用范围、发布状态和最后发布时间</td></tr><tr><td>system_store_advertisement_store</td><td>保存指定广告与门店的关系</td></tr><tr><td>system_store_advertisement_refresh</td><td>保存缓存刷新范围、进度和重试状态</td></tr></tbody></table>
+<p><a href="../sql/store_advertisement.sql">查看建表和初始化 SQL</a></p>
+<details class="schema"><summary>查看功能文件清单</summary>
+<table><thead><tr><th>变更</th><th>文件</th></tr></thead><tbody>
+<tr><td>新增</td><td>store-advertisement-api.md</td></tr>
+<tr><td>新增</td><td>store_advertisement.sql</td></tr>
+<tr><td>新增</td><td>StoreAdvertisementController.java</td></tr>
+<tr><td>新增</td><td>StoreAdvertisementRespVO.java</td></tr>
+<tr><td>新增</td><td>StoreAdvertisementSaveReqVO.java</td></tr>
+<tr><td>新增</td><td>AppStoreAdvertisementController.java</td></tr>
+<tr><td>新增</td><td>StoreAdvertisementEffectiveRespVO.java</td></tr>
+<tr><td>新增</td><td>StoreAdvertisementDO.java</td></tr>
+<tr><td>新增</td><td>StoreAdvertisementRefreshDO.java</td></tr>
+<tr><td>新增</td><td>StoreAdvertisementStoreDO.java</td></tr>
+<tr><td>新增</td><td>StoreAdvertisementMapper.java</td></tr>
+<tr><td>新增</td><td>StoreAdvertisementRefreshMapper.java</td></tr>
+<tr><td>新增</td><td>StoreAdvertisementStoreMapper.java</td></tr>
+<tr><td>新增</td><td>StoreAdvertisementConfiguration.java</td></tr>
+<tr><td>修改</td><td>SystemStoreInfoServiceImpl.java</td></tr>
+<tr><td>新增</td><td>StoreAdvertisementCacheService.java</td></tr>
+<tr><td>新增</td><td>StoreAdvertisementService.java</td></tr>
+<tr><td>新增</td><td>StoreAdvertisementServiceImpl.java</td></tr>
+<tr><td>新增</td><td>StoreAdvertisementCacheServiceTest.java</td></tr>
+<tr><td>新增</td><td>StoreAdvertisementServiceTest.java</td></tr>
+<tr><td>新增</td><td>store-advertisement-swagger.html</td></tr>
+</tbody></table></details>
+<footer><a href="https://spec.openapis.org/oas/v3.0.3">OpenAPI 3.0.3 规范</a></footer></main>
+<script id="openapi-spec" type="application/json">{"openapi":"3.0.3","info":{"title":"门店广告图 API","version":"1.0.0","description":"后台配置与广告机取图接口。门店广告使用独立缓存。"},"servers":[{"url":"/prod-api","description":"网关前缀，按实际部署环境配置"}],"tags":[{"name":"管理后台"},{"name":"广告机"}],"security":[{"bearerAuth":[]}],"paths":{"/admin-api/system/store/advertisement/page":{"get":{"operationId":"pageAdvertisements","summary":"分页查询广告图","description":"系统默认图优先展示，分页记录不返回关联门店 ID。","tags":["管理后台"],"parameters":[{"name":"business-id","in":"header","required":true,"schema":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"example":"10","description":"登录账号当前操作的项目"},{"name":"pageNo","in":"query","schema":{"type":"integer","description":"页码","minimum":1,"default":1},"example":1,"required":false},{"name":"pageSize","in":"query","schema":{"type":"integer","description":"每页条数","minimum":1,"maximum":100,"default":20},"example":20,"required":false}],"x-permission":"system:store:query","responses":{"200":{"description":"HTTP 业务响应。code 为 0 表示成功。","content":{"application/json":{"schema":{"oneOf":[{"type":"object","properties":{"code":{"type":"integer","description":"成功","enum":[0]},"msg":{"type":"string","description":"提示"},"data":{"$ref":"#/components/schemas/AdPage"}},"required":["code","msg","data"]},{"$ref":"#/components/schemas/ErrorResult"}]},"examples":{"example1":{"summary":"成功","value":{"code":0,"msg":"","data":{"list":[{"id":"81","name":"午餐扫码点餐","imageUrl":"https://static.example.com/advertisement/banner.jpg","type":"QR_ORDER","scope":"SELECTED","storeIds":[],"defaultFlag":false,"publishStatus":"PUBLISHED","lastPublishedAt":1796610600000,"storeCount":2,"canEdit":true,"canDelete":true,"canPublish":false}],"total":1,"afterKey":null}}}}}}}}}},"/admin-api/system/store/advertisement/get":{"get":{"operationId":"getAdvertisement","summary":"查询广告详情","description":"用于编辑回显。当前账号允许操作时返回已选门店。","tags":["管理后台"],"parameters":[{"name":"business-id","in":"header","required":true,"schema":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"example":"10","description":"登录账号当前操作的项目"},{"name":"id","in":"query","schema":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"example":"81","required":true}],"x-permission":"system:store:query","responses":{"200":{"description":"HTTP 业务响应。code 为 0 表示成功。","content":{"application/json":{"schema":{"oneOf":[{"type":"object","properties":{"code":{"type":"integer","description":"成功","enum":[0]},"msg":{"type":"string","description":"提示"},"data":{"$ref":"#/components/schemas/AdEntry"}},"required":["code","msg","data"]},{"$ref":"#/components/schemas/ErrorResult"}]},"examples":{"example1":{"summary":"成功","value":{"code":0,"msg":"","data":{"id":"81","name":"午餐扫码点餐","imageUrl":"https://static.example.com/advertisement/banner.jpg","type":"QR_ORDER","scope":"SELECTED","storeIds":["1001","1002"],"defaultFlag":false,"publishStatus":"PUBLISHED","lastPublishedAt":1796610600000,"storeCount":2,"canEdit":true,"canDelete":true,"canPublish":false}}}}}}}}}},"/admin-api/system/store/advertisement/upload":{"post":{"operationId":"uploadAdvertisement","summary":"上传广告图片","description":"提交 multipart/form-data 的 file 字段。仅支持 JPG、PNG，大小不超过 5 MB。新素材首次保存需在上传后的 24 小时内。","tags":["管理后台"],"parameters":[{"name":"business-id","in":"header","required":true,"schema":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"example":"10","description":"登录账号当前操作的项目"}],"x-permission":"system:store:add 或 system:store:update","requestBody":{"required":true,"content":{"multipart/form-data":{"schema":{"$ref":"#/components/schemas/UploadAd"}}}},"responses":{"200":{"description":"HTTP 业务响应。code 为 0 表示成功。","content":{"application/json":{"schema":{"oneOf":[{"type":"object","properties":{"code":{"type":"integer","description":"成功","enum":[0]},"msg":{"type":"string","description":"提示"},"data":{"type":"string","description":"广告图上传接口返回的图片地址","maxLength":1024}},"required":["code","msg","data"]},{"$ref":"#/components/schemas/ErrorResult"}]},"examples":{"example1":{"summary":"成功","value":{"code":0,"msg":"","data":"https://static.example.com/advertisement/banner.jpg"}}}}}}}}},"/admin-api/system/store/advertisement/create":{"post":{"operationId":"createAdvertisement","summary":"创建广告草稿","description":"创建后为 DRAFT，手动发布后才生效。选择全部门店需要当前项目的全量门店权限。","tags":["管理后台"],"parameters":[{"name":"business-id","in":"header","required":true,"schema":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"example":"10","description":"登录账号当前操作的项目"}],"x-permission":"system:store:add","requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CreateAd"},"examples":{"example1":{"summary":"指定门店","value":{"name":"午餐扫码点餐","imageUrl":"https://static.example.com/advertisement/banner.jpg","type":"QR_ORDER","scope":"SELECTED","storeIds":["1001","1002"]}}}}}},"responses":{"200":{"description":"HTTP 业务响应。code 为 0 表示成功。","content":{"application/json":{"schema":{"oneOf":[{"type":"object","properties":{"code":{"type":"integer","description":"成功","enum":[0]},"msg":{"type":"string","description":"提示"},"data":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"}},"required":["code","msg","data"]},{"$ref":"#/components/schemas/ErrorResult"}]},"examples":{"example1":{"summary":"成功","value":{"code":0,"msg":"","data":"81"}}}}}}}}},"/admin-api/system/store/advertisement/update":{"put":{"operationId":"updateAdvertisement","summary":"保存广告修改","description":"编辑已发布的自定义图会刷新发布时间和受影响门店。默认图只提交 id 和 imageUrl。","tags":["管理后台"],"parameters":[{"name":"business-id","in":"header","required":true,"schema":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"example":"10","description":"登录账号当前操作的项目"}],"x-permission":"system:store:update","requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/UpdateAd"},"examples":{"example1":{"summary":"自定义图","value":{"id":"81","name":"午餐扫码点餐","imageUrl":"https://static.example.com/advertisement/banner.jpg","type":"QR_ORDER","scope":"SELECTED","storeIds":["1001","1002"]}},"example2":{"summary":"默认图","value":{"id":"1","imageUrl":"https://static.example.com/advertisement/banner.jpg"}}}}}},"responses":{"200":{"description":"HTTP 业务响应。code 为 0 表示成功。","content":{"application/json":{"schema":{"oneOf":[{"type":"object","properties":{"code":{"type":"integer","description":"成功","enum":[0]},"msg":{"type":"string","description":"提示"},"data":{"$ref":"#/components/schemas/AdChange"}},"required":["code","msg","data"]},{"$ref":"#/components/schemas/ErrorResult"}]},"examples":{"example1":{"summary":"已发布","value":{"code":0,"msg":"","data":{"publishStatus":"PUBLISHED","lastPublishedAt":1796610600000,"refreshVersion":"205"}}},"example2":{"summary":"草稿","value":{"code":0,"msg":"","data":{"publishStatus":"DRAFT","lastPublishedAt":null,"refreshVersion":null}}}}}}}}}},"/admin-api/system/store/advertisement/publish":{"put":{"operationId":"publishAdvertisement","summary":"发布广告图","description":"发布后不可关闭。重复发布保留原时间，此时 refreshVersion 为空。","tags":["管理后台"],"parameters":[{"name":"business-id","in":"header","required":true,"schema":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"example":"10","description":"登录账号当前操作的项目"}],"x-permission":"system:store:update","requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PublishAd"},"examples":{"example1":{"summary":"发布","value":{"id":"81"}}}}}},"responses":{"200":{"description":"HTTP 业务响应。code 为 0 表示成功。","content":{"application/json":{"schema":{"oneOf":[{"type":"object","properties":{"code":{"type":"integer","description":"成功","enum":[0]},"msg":{"type":"string","description":"提示"},"data":{"$ref":"#/components/schemas/AdChange"}},"required":["code","msg","data"]},{"$ref":"#/components/schemas/ErrorResult"}]},"examples":{"example1":{"summary":"成功","value":{"code":0,"msg":"","data":{"publishStatus":"PUBLISHED","lastPublishedAt":1796610600000,"refreshVersion":"205"}}},"example2":{"summary":"重复发布","value":{"code":0,"msg":"","data":{"publishStatus":"PUBLISHED","lastPublishedAt":1796610600000,"refreshVersion":null}}}}}}}}}},"/admin-api/system/store/advertisement/delete":{"delete":{"operationId":"deleteAdvertisement","summary":"删除自定义广告","description":"由前端做二次确认。删除已发布广告后重新匹配该广告原覆盖门店。系统默认图受保护。","tags":["管理后台"],"parameters":[{"name":"business-id","in":"header","required":true,"schema":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"example":"10","description":"登录账号当前操作的项目"},{"name":"id","in":"query","schema":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"example":"81","required":true}],"x-permission":"system:store:delete","responses":{"200":{"description":"HTTP 业务响应。code 为 0 表示成功。","content":{"application/json":{"schema":{"oneOf":[{"type":"object","properties":{"code":{"type":"integer","description":"成功","enum":[0]},"msg":{"type":"string","description":"提示"},"data":{"$ref":"#/components/schemas/AdChange"}},"required":["code","msg","data"]},{"$ref":"#/components/schemas/ErrorResult"}]},"examples":{"example1":{"summary":"成功","value":{"code":0,"msg":"","data":{"publishStatus":"DELETED","lastPublishedAt":1796610600000,"refreshVersion":"206"}}}}}}}}}},"/admin-api/system/store/advertisement/preview":{"post":{"operationId":"previewAdvertisement","summary":"预览广告和二维码","description":"支持未保存素材预览。扫码点餐图在图片中央叠加该门店二维码，门店缺码时预览默认图。","tags":["管理后台"],"parameters":[{"name":"business-id","in":"header","required":true,"schema":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"example":"10","description":"登录账号当前操作的项目"}],"x-permission":"system:store:query","requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PreviewAd"},"examples":{"example1":{"summary":"预览","value":{"imageUrl":"https://static.example.com/advertisement/banner.jpg","type":"QR_ORDER","storeId":"1001"}}}}}},"responses":{"200":{"description":"HTTP 业务响应。code 为 0 表示成功。","content":{"application/json":{"schema":{"oneOf":[{"type":"object","properties":{"code":{"type":"integer","description":"成功","enum":[0]},"msg":{"type":"string","description":"提示"},"data":{"$ref":"#/components/schemas/PreviewResult"}},"required":["code","msg","data"]},{"$ref":"#/components/schemas/ErrorResult"}]},"examples":{"example1":{"summary":"扫码图","value":{"code":0,"msg":"","data":{"imageUrl":"https://static.example.com/advertisement/banner.jpg","qrCodeUrl":"https://static.example.com/store/1001.png","renderMode":"QR_OVERLAY_CENTER","missingQrCode":false}}},"example2":{"summary":"缺码回退","value":{"code":0,"msg":"","data":{"imageUrl":"https://static.example.com/advertisement/default.png","qrCodeUrl":null,"renderMode":"IMAGE","missingQrCode":true}}}}}}}}}},"/admin-api/system/store/advertisement/refresh-status":{"get":{"operationId":"getAdvertisementRefreshStatus","summary":"查询缓存刷新进度","description":"PENDING 待刷新，RETRYING 待重试，DONE 已完成。只查询当前项目的任务。","tags":["管理后台"],"parameters":[{"name":"business-id","in":"header","required":true,"schema":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"example":"10","description":"登录账号当前操作的项目"},{"name":"refreshVersion","in":"query","schema":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"example":"205","required":true}],"x-permission":"system:store:query","responses":{"200":{"description":"HTTP 业务响应。code 为 0 表示成功。","content":{"application/json":{"schema":{"oneOf":[{"type":"object","properties":{"code":{"type":"integer","description":"成功","enum":[0]},"msg":{"type":"string","description":"提示"},"data":{"type":"string","description":"当前刷新状态","enum":["PENDING","RETRYING","DONE"]}},"required":["code","msg","data"]},{"$ref":"#/components/schemas/ErrorResult"}]},"examples":{"example1":{"summary":"成功","value":{"code":0,"msg":"","data":"DONE"}}}}}}}}},"/app-api/system/store/advertisement/effective":{"get":{"operationId":"getEffectiveAdvertisement","summary":"广告机读取生效广告","description":"使用门店账号并校验门店可见权限。仅返回最新一条生效广告。繁忙或取图超时可能返回空数据，设备可继续展示上次保存的图。","tags":["广告机"],"parameters":[{"name":"business-id","in":"header","required":true,"schema":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"example":"10","description":"登录账号当前操作的项目"},{"name":"storeId","in":"query","schema":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"example":"1001","required":true}],"x-permission":"门店账号登录及指定门店权限","responses":{"200":{"description":"HTTP 业务响应。code 为 0 表示成功。","content":{"application/json":{"schema":{"oneOf":[{"type":"object","properties":{"code":{"type":"integer","description":"成功","enum":[0]},"msg":{"type":"string","description":"提示"},"data":{"$ref":"#/components/schemas/EffectiveAd"}},"required":["code","msg","data"]},{"$ref":"#/components/schemas/ErrorResult"}]},"examples":{"example1":{"summary":"扫码广告","value":{"code":0,"msg":"","data":{"adId":"81","imageUrl":"https://static.example.com/advertisement/banner.jpg","type":"QR_ORDER","qrCodeUrl":"https://static.example.com/store/1001.png","lastPublishedAt":1796610600000,"defaultFlag":false,"version":"205"}}},"example2":{"summary":"暂缺","value":{"code":0,"msg":"","data":null}}}}}}}}}},"components":{"securitySchemes":{"bearerAuth":{"type":"http","scheme":"bearer"}},"schemas":{"CreateAd":{"type":"object","properties":{"name":{"type":"string","description":"广告名称，最多 20 字","minLength":1,"maxLength":20},"imageUrl":{"type":"string","description":"广告图上传接口返回的图片地址","maxLength":1024},"type":{"type":"string","description":"IMAGE 普通图片，QR_ORDER 扫码点餐","enum":["IMAGE","QR_ORDER"]},"scope":{"type":"string","description":"ALL 全部门店，SELECTED 指定门店","enum":["ALL","SELECTED"]},"storeIds":{"type":"array","items":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"maxItems":10000,"uniqueItems":true,"description":"指定门店 ID，SELECTED 至少传一家"}},"required":["name","imageUrl","type","scope"]},"UpdateAd":{"oneOf":[{"$ref":"#/components/schemas/UpdateCustomAd"},{"$ref":"#/components/schemas/UpdateDefaultAd"}]},"UpdateCustomAd":{"type":"object","properties":{"id":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"name":{"type":"string","description":"广告名称，最多 20 字","minLength":1,"maxLength":20},"imageUrl":{"type":"string","description":"广告图上传接口返回的图片地址","maxLength":1024},"type":{"type":"string","description":"IMAGE 普通图片，QR_ORDER 扫码点餐","enum":["IMAGE","QR_ORDER"]},"scope":{"type":"string","description":"ALL 全部门店，SELECTED 指定门店","enum":["ALL","SELECTED"]},"storeIds":{"type":"array","items":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"maxItems":10000,"uniqueItems":true,"description":"指定门店 ID，SELECTED 至少传一家"}},"required":["id","name","imageUrl","type","scope"],"additionalProperties":false},"UpdateDefaultAd":{"type":"object","properties":{"id":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"imageUrl":{"type":"string","description":"广告图上传接口返回的图片地址","maxLength":1024}},"required":["id","imageUrl"],"additionalProperties":false},"PublishAd":{"type":"object","properties":{"id":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"}},"required":["id"]},"UploadAd":{"type":"object","properties":{"file":{"type":"string","description":"JPG 或 PNG，最大 5 MB","format":"binary"}},"required":["file"]},"PreviewAd":{"type":"object","properties":{"imageUrl":{"type":"string","description":"广告图上传接口返回的图片地址","maxLength":1024},"type":{"type":"string","description":"IMAGE 普通图片，QR_ORDER 扫码点餐","enum":["IMAGE","QR_ORDER"]},"storeId":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"}},"required":["imageUrl","type","storeId"]},"PreviewResult":{"type":"object","properties":{"imageUrl":{"type":"string","description":"最终预览图，缺码时为默认图"},"qrCodeUrl":{"type":"string","description":"门店点餐码","nullable":true},"renderMode":{"type":"string","description":"前端组合方式","enum":["IMAGE","QR_OVERLAY_CENTER"]},"missingQrCode":{"type":"boolean","description":"是否因缺码回退"}}},"AdChange":{"type":"object","properties":{"publishStatus":{"type":"string","description":"操作后的业务状态","enum":["DRAFT","PUBLISHED","DELETED"]},"lastPublishedAt":{"type":"integer","description":"最后发布时间，毫秒时间戳，草稿为空","format":"int64","nullable":true},"refreshVersion":{"type":"string","description":"刷新版本，无任务时为空","nullable":true}}},"AdEntry":{"type":"object","properties":{"id":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"name":{"type":"string","description":"广告名称，最多 20 字","minLength":1,"maxLength":20},"imageUrl":{"type":"string","description":"广告图上传接口返回的图片地址","maxLength":1024},"type":{"type":"string","description":"IMAGE 普通图片，QR_ORDER 扫码点餐","enum":["IMAGE","QR_ORDER"]},"scope":{"type":"string","description":"ALL 全部门店，SELECTED 指定门店","enum":["ALL","SELECTED"]},"storeIds":{"type":"array","items":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"maxItems":10000,"uniqueItems":true,"description":"编辑详情按权限返回，分页列表为空数组"},"defaultFlag":{"type":"boolean","description":"系统默认图"},"publishStatus":{"type":"string","description":"当前发布状态","enum":["DRAFT","PUBLISHED"]},"lastPublishedAt":{"type":"integer","description":"最后发布时间，毫秒时间戳，草稿为空","format":"int64","nullable":true},"storeCount":{"type":"integer","description":"适用门店数量","format":"int64"},"canEdit":{"type":"boolean","description":"范围允许编辑"},"canDelete":{"type":"boolean","description":"范围允许删除"},"canPublish":{"type":"boolean","description":"范围允许发布"}}},"AdPage":{"type":"object","properties":{"list":{"type":"array","items":{"$ref":"#/components/schemas/AdEntry"},"description":"广告列表"},"total":{"type":"integer","description":"分页总记录数","format":"int64"},"afterKey":{"type":"object","nullable":true,"description":"通用分页字段，本接口为空"}}},"EffectiveAd":{"type":"object","properties":{"adId":{"type":"string","description":"正整数编号，按字符串传输","pattern":"^[1-9][0-9]*$"},"imageUrl":{"type":"string","description":"最终展示图地址"},"type":{"type":"string","description":"IMAGE 普通图片，QR_ORDER 扫码点餐","enum":["IMAGE","QR_ORDER"]},"qrCodeUrl":{"type":"string","description":"门店点餐码","nullable":true},"lastPublishedAt":{"type":"integer","description":"最后发布时间，毫秒时间戳，草稿为空","format":"int64","nullable":true},"defaultFlag":{"type":"boolean","description":"是否回退到默认图"},"version":{"type":"string","description":"缓存版本"}},"nullable":true},"ErrorResult":{"type":"object","properties":{"code":{"type":"integer","description":"业务错误码"},"msg":{"type":"string","description":"错误提示"},"data":{"type":"object","nullable":true}},"required":["code","msg","data"]}}}}</script>
+<script>
+const toggle = (open) => document.querySelectorAll("details.operation").forEach(el => el.open = open);
+document.querySelector("#expand").addEventListener("click", () => toggle(true));
+document.querySelector("#collapse").addEventListener("click", () => toggle(false));
+document.querySelector("#export").addEventListener("click", () => {
+  const spec = JSON.parse(document.querySelector("#openapi-spec").textContent);
+  const blob = new Blob([JSON.stringify(spec, null, 2)], {type: "application/json"});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "store-advertisement-openapi.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+</script></body></html>
