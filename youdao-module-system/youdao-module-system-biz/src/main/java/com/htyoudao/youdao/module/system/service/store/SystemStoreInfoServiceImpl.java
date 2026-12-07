@@ -79,6 +79,7 @@ import com.htyoudao.youdao.module.system.service.applet.AppletPageManagementServ
 import com.htyoudao.youdao.module.system.service.business.BusinessService;
 import com.htyoudao.youdao.module.system.service.orguser.OrgUserService;
 import com.htyoudao.youdao.module.system.service.store.cache.StoreCityListCacheService;
+import com.htyoudao.youdao.module.system.service.storeadvertisement.StoreAdvertisementCacheService;
 import com.htyoudao.youdao.module.system.service.store.cache.StoreCityListCacheValue;
 import com.htyoudao.youdao.module.system.service.storeuser.StoreUserService;
 import com.htyoudao.youdao.module.system.service.storebackground.StoreBackgroundCacheService;
@@ -187,6 +188,8 @@ public class SystemStoreInfoServiceImpl implements SystemStoreInfoService {
     private StoreWecomConfigMapper storeWecomConfigMapper;
     @Resource
     private StoreCityListCacheService storeCityListCacheService;
+    @Resource
+    private StoreAdvertisementCacheService storeAdvertisementCacheService;
     @DubboReference
     private GoodCouponApi goodCouponApi;
     @DubboReference
@@ -423,6 +426,7 @@ public class SystemStoreInfoServiceImpl implements SystemStoreInfoService {
         storeBackgroundCacheService.refreshStoresAfterCommit(Collections.singleton(storeId));
         storeCityListCacheService.refreshStoreAfterCommit(storeId, null,
                 systemStoreInfoDO.getStoreCity(), false);
+        storeAdvertisementCacheService.onStoresChanged(BusinessContextHolder.getBusinessId(), List.of(storeId));
 
         return storeId;
     }
@@ -652,6 +656,7 @@ public class SystemStoreInfoServiceImpl implements SystemStoreInfoService {
         refreshStoreBusinessStatusCache(systemStoreInfoDO);
         storeCityListCacheService.refreshStoreAfterCommit(storeId,
                 systemStoreInfoOldDO.getStoreCity(), systemStoreInfoDO.getStoreCity(), false);
+        refreshStoreAdvertisementIfQrChanged(systemStoreInfoOldDO, systemStoreInfoDO);
         storeBackgroundCacheService.refreshStoresAfterCommit(Collections.singleton(storeId));
 
     }
@@ -689,6 +694,7 @@ public class SystemStoreInfoServiceImpl implements SystemStoreInfoService {
         storeCityListCacheService.refreshStoreAfterCommit(storeId,
                 systemStoreInfoDO == null ? null : systemStoreInfoDO.getStoreCity(), null, true);
         storeBackgroundCacheService.removeStoreAfterCommit(storeId);
+        storeAdvertisementCacheService.onStoresChanged(BusinessContextHolder.getBusinessId(), List.of(storeId));
 
     }
 
@@ -4490,6 +4496,7 @@ public class SystemStoreInfoServiceImpl implements SystemStoreInfoService {
         refreshStoreBusinessStatusCache(systemStoreInfoDO);
         storeCityListCacheService.refreshStoreAfterCommit(systemStoreInfoDO.getStoreId(),
                 systemStoreInfoOldDO.getStoreCity(), systemStoreInfoDO.getStoreCity(), false);
+        refreshStoreAdvertisementIfQrChanged(systemStoreInfoOldDO, systemStoreInfoDO);
 
     }
 
@@ -4949,7 +4956,16 @@ public class SystemStoreInfoServiceImpl implements SystemStoreInfoService {
         refreshStoreBusinessStatusCache(systemStoreInfoDO);
         storeCityListCacheService.refreshStoreAfterCommit(systemStoreInfoDO.getStoreId(),
                 systemStoreInfoOldDO.getStoreCity(), systemStoreInfoDO.getStoreCity(), false);
+        refreshStoreAdvertisementIfQrChanged(systemStoreInfoOldDO, systemStoreInfoDO);
 
+    }
+
+    /** 门店点餐码变化后通知广告模块独立刷新。 */
+    private void refreshStoreAdvertisementIfQrChanged(SystemStoreInfoDO previous, SystemStoreInfoDO updated) {
+        if (updated.getStoreQrcodeImage() != null
+                && !Objects.equals(updated.getStoreQrcodeImage(), previous.getStoreQrcodeImage())) {
+            storeAdvertisementCacheService.onStoresChanged(previous.getBusinessId(), List.of(previous.getStoreId()));
+        }
     }
 
     /** 老板助手传入的空费用按0保存，仅处理本次提交的费用项。 */
