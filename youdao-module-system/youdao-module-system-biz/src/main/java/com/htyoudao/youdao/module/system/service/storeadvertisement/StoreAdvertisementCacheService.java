@@ -6,15 +6,12 @@ import com.htyoudao.youdao.framework.common.util.json.JsonUtils;
 import com.htyoudao.youdao.framework.context.BusinessContextHolder;
 import com.htyoudao.youdao.framework.datapermission.core.util.DataPermissionUtils;
 import com.htyoudao.youdao.module.system.controller.app.store.vo.StoreAdvertisementEffectiveRespVO;
-import com.htyoudao.youdao.module.system.dal.dataobject.store.SystemStoreInfoDO;
 import com.htyoudao.youdao.module.system.dal.dataobject.storeadvertisement.StoreAdvertisementRefreshDO;
-import com.htyoudao.youdao.module.system.dal.mysql.store.SystemStoreInfoMapper;
 import com.htyoudao.youdao.module.system.dal.mysql.storeadvertisement.StoreAdvertisementMapper;
 import com.htyoudao.youdao.module.system.dal.mysql.storeadvertisement.StoreAdvertisementRefreshMapper;
 import jakarta.annotation.Resource;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.redisson.api.RedissonClient;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -30,7 +27,6 @@ import java.util.*;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -42,29 +38,53 @@ public class StoreAdvertisementCacheService {
     private static final int PENDING = 0;
     private static final int RETRYING = 1;
     private static final int DONE = 2;
-    private static final int BATCH_SIZE = 200;
-    private static final long DEVICE_WAIT_MILLIS = 50;
+    private static final int MAX_TARGETED_STORES = 200;
+    private static final long DEVICE_WAIT_MILLIS = 150;
     private static final int VERSION_WIDTH = 20;
     private static final long CACHE_MILLIS = 300_000;
-    private static final DefaultRedisScript<Long> WRITE = new DefaultRedisScript<>("""
-            for i = 1, #ARGV, 2 do
-                local current = redis.call('HGET', KEYS[1], ARGV[i])
-                if not current or string.sub(current, 1, 20) <= string.sub(ARGV[i + 1], 1, 20) then
-                    redis.call('HSET', KEYS[1], ARGV[i], ARGV[i + 1])
+    // write-version 防止回填过期结果，all-version 仅在项目范围失效时推进。
+    private static final DefaultRedisScript<Long> INVALIDATE = new DefaultRedisScript<>("""
+            local version = ARGV[1]
+            local newest = redis.call('HGET', KEYS[1], 'write-version')
+            if not newest or newest < version then
+                redis.call('HSET', KEYS[1], 'write-version', version)
+            end
+            if ARGV[2] == '1' then
+                local all = redis.call('HGET', KEYS[1], 'all-version')
+                if not all or all < version then
+                    redis.call('HSET', KEYS[1], 'all-version', version)
+                end
+            else
+                for i = 3, #ARGV do
+                    local entry = redis.call('HGET', KEYS[1], ARGV[i])
+                    if entry and string.sub(entry, 1, 20) < version then
+                        redis.call('HDEL', KEYS[1], ARGV[i])
+                    end
                 end
             end
+            redis.call('EXPIRE', KEYS[1], 604800)
+            return 1
+            """, Long.class);
+    private static final DefaultRedisScript<Long> WRITE = new DefaultRedisScript<>("""
+            local version = string.sub(ARGV[2], 1, 20)
+            local newest = redis.call('HGET', KEYS[1], 'write-version')
+            if newest and version < newest then
+                return 0
+            end
+            local current = redis.call('HGET', KEYS[1], ARGV[1])
+            if current and version < string.sub(current, 1, 20) then
+                return 0
+            end
+            redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
             redis.call('EXPIRE', KEYS[1], 604800)
             return 1
             """, Long.class);
 
     private final StoreAdvertisementMapper mapper;
     private final StoreAdvertisementRefreshMapper jobs;
-    private final SystemStoreInfoMapper stores;
-    private final RedissonClient redisson;
     private final StringRedisTemplate redis;
     private final PlatformTransactionManager transactionManager;
     private final AtomicBoolean draining = new AtomicBoolean();
-    private final Semaphore fallback = new Semaphore(2);
 
     @Resource(name = "storeAdvertisementExecutor")
     private ThreadPoolTaskExecutor executor;
@@ -105,7 +125,7 @@ public class StoreAdvertisementCacheService {
         }
         BusinessContextHolder.setBusinessId(businessId);
         try {
-            return getAll(businessId, List.of(storeId)).get(storeId);
+            return read(businessId, storeId);
         } finally {
             BusinessContextHolder.setBusinessId(previousBusiness);
             if (source != null) {
@@ -114,55 +134,42 @@ public class StoreAdvertisementCacheService {
         }
     }
 
-    /** 批量读取门店生效图，缓存失效时使用受限查库。 */
-    private Map<Long, StoreAdvertisementEffectiveRespVO> getAll(Long businessId, Collection<Long> storeIds) {
-        if (businessId == null || storeIds.isEmpty()) {
-            return Map.of();
-        }
-        Map<Long, StoreAdvertisementEffectiveRespVO> result = new HashMap<>();
-        List<Long> ids = storeIds.stream().filter(Objects::nonNull).distinct().toList();
-        for (int from = 0; from < ids.size() && !Thread.currentThread().isInterrupted(); from += BATCH_SIZE) {
-            List<Long> batch = ids.subList(from, Math.min(from + BATCH_SIZE, ids.size()));
-            readBatch(businessId, batch, result);
-        }
-        return result;
-    }
-
-    /** 读取一批缓存，异常时保留已命中数据。 */
-    private void readBatch(long businessId, List<Long> ids, Map<Long, StoreAdvertisementEffectiveRespVO> result) {
-        List<Long> missing = new ArrayList<>(ids);
+    /** 按项目版本读取单店缓存，失效时只查询来访门店。 */
+    private StoreAdvertisementEffectiveRespVO read(long businessId, long storeId) {
+        String key = key(businessId);
+        String field = Long.toString(storeId);
+        boolean redisAvailable = true;
         try {
-            List<Object> fields = ids.stream().map(id -> (Object) id.toString()).toList();
-            List<Object> values = redis.opsForHash().multiGet(key(businessId), fields);
-            long now = System.currentTimeMillis();
-            if (values != null) {
-                missing.clear();
-                for (int i = 0; i < ids.size(); i++) {
-                    Object value = i < values.size() ? values.get(i) : null;
-                    Cached cached = decode(value);
-                    if (cached == null || cached.expiresAt() <= now) {
-                        missing.add(ids.get(i));
-                    } else if (cached.ad() != null) {
-                        result.put(ids.get(i), cached.ad());
+            List<Object> values = redis.opsForHash().multiGet(key, List.of("all-version", field));
+            if (values != null && values.get(1) instanceof String entry && entry.length() > VERSION_WIDTH) {
+                String allVersion = (String) values.get(0);
+                if (allVersion == null || entry.substring(0, VERSION_WIDTH).compareTo(allVersion) >= 0) {
+                    Cached cached = decode(entry);
+                    if (cached != null && cached.expiresAt() > System.currentTimeMillis()) {
+                        return cached.ad();
                     }
                 }
             }
         } catch (RuntimeException ex) {
             log.debug("门店广告图缓存读取失败，项目={}", businessId, ex);
-            missing = ids;
+            redisAvailable = false;
         }
-        if (missing.isEmpty() || Thread.currentThread().isInterrupted() || !fallback.tryAcquire()) {
-            return;
+        if (Thread.currentThread().isInterrupted()) {
+            return null;
         }
+        long version = mapper.selectVersion(businessId);
+        List<StoreAdvertisementMapper.EffectiveRow> rows =
+                DataPermissionUtils.executeIgnore(() -> mapper.selectEffective(businessId, List.of(storeId)));
+        StoreAdvertisementEffectiveRespVO ad = rows.isEmpty() ? null : response(rows.get(0), version);
+        if (!redisAvailable || Thread.currentThread().isInterrupted()) {
+            return ad;
+        }
+        String entry = versionPrefix(version) + JsonUtils.toJsonString(new Cached(System.currentTimeMillis() + CACHE_MILLIS, ad));
         try {
-            long version = mapper.selectVersion(businessId);
-            Map<Long, StoreAdvertisementEffectiveRespVO> fresh = load(businessId, missing, version);
-            result.putAll(fresh);
-            write(businessId, missing, version, fresh);
+            return Long.valueOf(0).equals(redis.execute(WRITE, List.of(key), field, entry)) ? null : ad;
         } catch (RuntimeException ex) {
-            log.debug("门店广告图批量回源失败，项目={}", businessId, ex);
-        } finally {
-            fallback.release();
+            log.debug("门店广告图缓存回填失败，项目={}", businessId, ex);
+            return ad;
         }
     }
 
@@ -177,8 +184,22 @@ public class StoreAdvertisementCacheService {
         job.setAttempts(0);
         job.setNextAt(LocalDateTime.now());
         jobs.insert(job);
-        afterCommit(this::scheduleDrain);
         return job.getId();
+    }
+
+    /** 广告保存事务提交后，直接让对应缓存失效。 */
+    public void refreshNow(long businessId, String version) {
+        if (version == null) {
+            return;
+        }
+        try {
+            StoreAdvertisementRefreshDO job = jobs.selectById(Long.valueOf(version));
+            if (job != null && Objects.equals(job.getBusinessId(), businessId) && job.getStatus() != DONE) {
+                invalidate(job);
+            }
+        } catch (RuntimeException ex) {
+            log.warn("门店广告缓存失效待重试，项目={}，版本={}", businessId, version, ex);
+        }
     }
 
     /** 门店资料提交后单独刷新广告，失败不影响门店主流程。 */
@@ -187,20 +208,25 @@ public class StoreAdvertisementCacheService {
             return;
         }
         List<Long> ids = List.copyOf(storeIds);
+        String source = DynamicDataSourceContextHolder.peek();
         afterCommit(() -> {
             try {
                 executor.execute(() -> {
+                    if (source != null) {
+                        DynamicDataSourceContextHolder.push(source);
+                    }
                     try {
-                        for (int index = 0; index < ids.size(); index += BATCH_SIZE) {
-                            List<Long> batch = ids.subList(index, Math.min(index + BATCH_SIZE, ids.size()));
-                            new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-                                if (mapper.lockDefaultId(businessId) != null) {
-                                    enqueue(businessId, false, batch);
-                                }
-                            });
+                        Long version = new TransactionTemplate(transactionManager).execute(status ->
+                                mapper.lockDefaultId(businessId) == null ? null : enqueue(businessId, false, ids));
+                        if (version != null) {
+                            refreshNow(businessId, version.toString());
                         }
                     } catch (RuntimeException ex) {
                         log.warn("登记门店广告刷新失败，项目={}", businessId, ex);
+                    } finally {
+                        if (source != null) {
+                            DynamicDataSourceContextHolder.poll();
+                        }
                     }
                 });
             } catch (RejectedExecutionException ex) {
@@ -209,7 +235,7 @@ public class StoreAdvertisementCacheService {
         });
     }
 
-    /** 周期恢复未完成的刷新任务。 */
+    /** 仅补偿未完成的缓存失效操作。 */
     @Scheduled(fixedDelay = 5000)
     public void scheduleDrain() {
         if (!draining.compareAndSet(false, true)) {
@@ -230,22 +256,15 @@ public class StoreAdvertisementCacheService {
         }
     }
 
-    /** 每轮限制任务数和批次数，释放数据库连接后再访问 Redis。 */
+    /** 每轮最多补偿 12 条任务，避免异常时集中重试。 */
     private void drain() {
         List<StoreAdvertisementRefreshDO> due = jobs.selectList(Wrappers.<StoreAdvertisementRefreshDO>lambdaQuery()
                 .in(StoreAdvertisementRefreshDO::getStatus, PENDING, RETRYING)
                 .le(StoreAdvertisementRefreshDO::getNextAt, LocalDateTime.now())
                 .orderByAsc(StoreAdvertisementRefreshDO::getNextAt, StoreAdvertisementRefreshDO::getId).last("LIMIT 12"));
         for (StoreAdvertisementRefreshDO candidate : due) {
-            var lock = redisson.getLock(key(candidate.getBusinessId()) + ":refresh");
-            if (!lock.tryLock()) {
-                continue;
-            }
             try {
-                StoreAdvertisementRefreshDO job = jobs.selectById(candidate.getId());
-                if (job != null && job.getStatus() != DONE && !job.getNextAt().isAfter(LocalDateTime.now())) {
-                    process(job);
-                }
+                invalidate(candidate);
             } catch (RuntimeException ex) {
                 int attempts = candidate.getAttempts() + 1;
                 jobs.update(null, Wrappers.<StoreAdvertisementRefreshDO>lambdaUpdate()
@@ -255,73 +274,56 @@ public class StoreAdvertisementCacheService {
                         .set(StoreAdvertisementRefreshDO::getAttempts, attempts)
                         .set(StoreAdvertisementRefreshDO::getNextAt, LocalDateTime.now().plusSeconds(Math.min(300, 5L * attempts))));
                 log.warn("门店广告刷新待重试，任务={}", candidate.getId(), ex);
-            } finally {
-                lock.unlock();
             }
         }
     }
 
-    /** 处理受影响门店的一批数据，成功写缓存后推进游标。 */
-    private void process(StoreAdvertisementRefreshDO job) {
-        long businessId = job.getBusinessId();
+    /** 少量门店删除指定缓存，大范围只推进项目版本，不逐店查库。 */
+    private void invalidate(StoreAdvertisementRefreshDO job) {
         List<Long> ids = Boolean.TRUE.equals(job.getAllStores())
-                ? DataPermissionUtils.executeIgnore(() -> stores.selectList(Wrappers.<SystemStoreInfoDO>lambdaQuery()
-                        .select(SystemStoreInfoDO::getStoreId).eq(SystemStoreInfoDO::getBusinessId, businessId)
-                        .gt(SystemStoreInfoDO::getStoreId, job.getCursorStoreId()).orderByAsc(SystemStoreInfoDO::getStoreId)
-                        .last("LIMIT " + BATCH_SIZE)).stream().map(SystemStoreInfoDO::getStoreId).toList())
-                : JsonUtils.parseArray(job.getStoreIds(), Long.class).stream()
-                        .filter(id -> id > job.getCursorStoreId()).limit(BATCH_SIZE).toList();
-        if (!ids.isEmpty()) {
-            long version = mapper.selectVersion(businessId);
-            write(businessId, ids, version, load(businessId, ids, version));
-            job.setCursorStoreId(ids.get(ids.size() - 1));
+                ? List.of() : JsonUtils.parseArray(job.getStoreIds(), Long.class);
+        boolean all = Boolean.TRUE.equals(job.getAllStores()) || ids.size() > MAX_TARGETED_STORES;
+        List<String> args = new ArrayList<>();
+        args.add(versionPrefix(job.getId()));
+        args.add(all ? "1" : "0");
+        if (!all) {
+            ids.forEach(id -> args.add(id.toString()));
         }
-        job.setStatus(ids.size() < BATCH_SIZE ? DONE : PENDING);
-        job.setAttempts(0);
-        job.setNextAt(LocalDateTime.now());
-        jobs.updateById(job);
+        if (!Long.valueOf(1).equals(redis.execute(INVALIDATE, List.of(key(job.getBusinessId())), args.toArray(Object[]::new)))) {
+            throw new IllegalStateException("门店广告缓存失效未确认");
+        }
+        jobs.update(null, Wrappers.<StoreAdvertisementRefreshDO>lambdaUpdate()
+                .eq(StoreAdvertisementRefreshDO::getId, job.getId())
+                .ne(StoreAdvertisementRefreshDO::getStatus, DONE)
+                .set(StoreAdvertisementRefreshDO::getStatus, DONE)
+                .set(StoreAdvertisementRefreshDO::getAttempts, 0)
+                .set(StoreAdvertisementRefreshDO::getNextAt, LocalDateTime.now()));
     }
 
-    /** 从数据库计算同一批门店的最终展示结果。 */
-    private Map<Long, StoreAdvertisementEffectiveRespVO> load(long businessId, List<Long> ids, long version) {
-        Map<Long, StoreAdvertisementEffectiveRespVO> result = new HashMap<>();
-        List<StoreAdvertisementMapper.EffectiveRow> rows =
-                DataPermissionUtils.executeIgnore(() -> mapper.selectEffective(businessId, ids));
-        for (var row : rows) {
-            result.put(row.getStoreId(), new StoreAdvertisementEffectiveRespVO(row.getAdId().toString(),
-                    row.getImageUrl(), row.getType(), row.getLastPublishedAt(),
-                    Boolean.TRUE.equals(row.getDefaultFlag()) ? 1 : 0, Long.toString(version)));
-        }
-        return result;
+    /** 转换门店的生效广告记录。 */
+    private StoreAdvertisementEffectiveRespVO response(StoreAdvertisementMapper.EffectiveRow row, long version) {
+        return new StoreAdvertisementEffectiveRespVO(row.getAdId().toString(), row.getImageUrl(), row.getType(),
+                row.getLastPublishedAt(), Boolean.TRUE.equals(row.getDefaultFlag()) ? 1 : 0, Long.toString(version));
     }
 
-    /** 对比版本后批量写入，防止迟到请求覆盖更新结果。 */
-    private void write(long businessId, List<Long> ids, long version, Map<Long, StoreAdvertisementEffectiveRespVO> values) {
-        long expiresAt = System.currentTimeMillis() + CACHE_MILLIS;
-        String prefix = String.format(Locale.ROOT, "%020d", version);
-        List<String> args = new ArrayList<>(ids.size() * 2);
-        for (Long id : ids) {
-            args.add(id.toString());
-            args.add(prefix + JsonUtils.toJsonString(new Cached(expiresAt, values.get(id))));
-        }
-        redis.execute(WRITE, List.of(key(businessId)), args.toArray(String[]::new));
+    /** 定长版本在 Redis 中按文本比较，避免大整数丢失精度。 */
+    private String versionPrefix(long version) {
+        return String.format(Locale.ROOT, "%020d", version);
     }
 
     /** 解析缓存快照，损坏数据按未命中处理。 */
-    private Cached decode(Object value) {
-        if (value instanceof String entry && entry.length() > VERSION_WIDTH) {
-            try {
-                return JsonUtils.parseObject(entry.substring(VERSION_WIDTH), Cached.class);
-            } catch (RuntimeException ex) {
-                log.debug("门店广告缓存值无法解析，将重新读取", ex);
-            }
+    private Cached decode(String entry) {
+        try {
+            return JsonUtils.parseObject(entry.substring(VERSION_WIDTH), Cached.class);
+        } catch (RuntimeException ex) {
+            log.debug("门店广告缓存值无法解析，将重新读取", ex);
+            return null;
         }
-        return null;
     }
 
-    /** 每项目独立缓存，数字格式使用新键，旧快照自然过期。 */
+    /** 按项目保存缓存及失效版本。 */
     private String key(long businessId) {
-        return "{store:advertisement:" + businessId + "}:data:v2";
+        return "{store:advertisement:" + businessId + "}:data:v3";
     }
 
     /** 事务提交后执行刷新通知。 */

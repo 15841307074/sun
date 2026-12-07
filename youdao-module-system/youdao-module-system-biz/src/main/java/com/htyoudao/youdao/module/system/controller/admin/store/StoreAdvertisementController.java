@@ -2,9 +2,11 @@ package com.htyoudao.youdao.module.system.controller.admin.store;
 
 import com.htyoudao.youdao.framework.common.pojo.CommonResult;
 import com.htyoudao.youdao.framework.common.pojo.PageResult;
+import com.htyoudao.youdao.framework.context.BusinessContextHolder;
 import com.htyoudao.youdao.module.system.controller.admin.store.vo.advertisement.StoreAdvertisementRespVO;
 import com.htyoudao.youdao.module.system.controller.admin.store.vo.advertisement.StoreAdvertisementSaveReqVO;
 import com.htyoudao.youdao.module.system.service.storeadvertisement.StoreAdvertisementService;
+import com.htyoudao.youdao.module.system.service.storeadvertisement.StoreAdvertisementCacheService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -28,6 +30,7 @@ import static com.htyoudao.youdao.framework.common.pojo.CommonResult.success;
 @Validated
 public class StoreAdvertisementController {
     private final StoreAdvertisementService service;
+    private final StoreAdvertisementCacheService cache;
 
     /** 分页展示门店广告图。 */
     @GetMapping("/page")
@@ -63,21 +66,21 @@ public class StoreAdvertisementController {
     @PutMapping("/update")
     @PreAuthorize("@ss.hasPermission('system:store:update')")
     public CommonResult<StoreAdvertisementRespVO.Change> update(@Valid @RequestBody StoreAdvertisementSaveReqVO req) {
-        return success(service.update(req));
+        return afterSave(service.update(req));
     }
 
     /** 将草稿发布到适用门店。 */
     @PutMapping("/publish")
     @PreAuthorize("@ss.hasPermission('system:store:update')")
     public CommonResult<StoreAdvertisementRespVO.Change> publish(@Valid @RequestBody PublishReq req) {
-        return success(service.publish(req.id()));
+        return afterSave(service.publish(req.id()));
     }
 
     /** 删除自定义广告并重新计算生效图。 */
     @DeleteMapping("/delete")
     @PreAuthorize("@ss.hasPermission('system:store:delete')")
     public CommonResult<StoreAdvertisementRespVO.Change> delete(@RequestParam @Positive long id) {
-        return success(service.delete(id));
+        return afterSave(service.delete(id));
     }
 
     /** 预览当前图片和门店点餐码的组合。 */
@@ -92,6 +95,12 @@ public class StoreAdvertisementController {
     @PreAuthorize("@ss.hasPermission('system:store:query')")
     public CommonResult<Integer> refreshStatus(@RequestParam @Positive long refreshVersion) {
         return success(service.refreshStatus(refreshVersion));
+    }
+
+    /** 保存事务结束后失效缓存，再返回操作结果。 */
+    private CommonResult<StoreAdvertisementRespVO.Change> afterSave(StoreAdvertisementRespVO.Change change) {
+        cache.refreshNow(BusinessContextHolder.getRequiredBusinessId(), change.refreshVersion());
+        return success(change);
     }
 
     public record PublishReq(@NotNull @Positive Long id) {}
