@@ -97,7 +97,7 @@ public class StoreAdvertisementController {
         return success(service.refreshStatus(refreshVersion));
     }
 
-    /** 保存事务结束后失效缓存，再返回操作结果。 */
+    /** 保存事务结束后刷新缓存，再返回操作结果。 */
     private CommonResult<StoreAdvertisementRespVO.Change> afterSave(StoreAdvertisementRespVO.Change change) {
         cache.refreshNow(BusinessContextHolder.getRequiredBusinessId(), change.refreshVersion());
         return success(change);
