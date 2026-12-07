@@ -44,9 +44,11 @@ import static com.htyoudao.youdao.module.system.enums.ErrorCodeConstants.*;
 @Service
 @RequiredArgsConstructor
 public class StoreAdvertisementServiceImpl implements StoreAdvertisementService {
-    private static final String ALL = "ALL";
-    private static final String DRAFT = "DRAFT";
-    private static final String PUBLISHED = "PUBLISHED";
+    private static final int IMAGE = 0;
+    private static final Integer ALL = 0;
+    private static final Integer DRAFT = 0;
+    private static final Integer PUBLISHED = 1;
+    private static final int DELETED = 2;
     private static final int MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
     private final StoreAdvertisementMapper mapper;
@@ -234,12 +236,12 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
         mapper.deleteById(id);
         Long version = PUBLISHED.equals(ad.getPublishStatus())
                 ? cache.enqueue(businessId, ALL.equals(ad.getScope()), ids) : null;
-        return new StoreAdvertisementRespVO.Change("DELETED", ad.getLastPublishedAt(), versionString(version));
+        return new StoreAdvertisementRespVO.Change(DELETED, ad.getLastPublishedAt(), versionString(version));
     }
 
     /** 查询当前项目的缓存任务进度。 */
     @Override
-    public String refreshStatus(long version) {
+    public Integer refreshStatus(long version) {
         long businessId = BusinessContextHolder.getRequiredBusinessId();
         var job = jobs.selectById(version);
         if (job == null || !Objects.equals(businessId, job.getBusinessId())) {
@@ -250,14 +252,14 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
 
     /** 预览指定门店的广告组合，缺码时使用默认图片。 */
     @Override
-    public Preview preview(String imageUrl, StoreAdvertisementSaveReqVO.Type type, long storeId) {
+    public Preview preview(String imageUrl, int type, long storeId) {
         long businessId = BusinessContextHolder.getRequiredBusinessId();
         requireScope(businessId, false, Set.of(storeId));
         StoreAdvertisementDO stored = mapper.selectOne(Wrappers.<StoreAdvertisementDO>lambdaQuery()
                 .eq(StoreAdvertisementDO::getBusinessId, businessId).eq(StoreAdvertisementDO::getImageUrl, imageUrl)
                 .last("LIMIT 1"));
         validateUpload(businessId, imageUrl, stored == null ? null : stored.getImageUrl());
-        if (type == StoreAdvertisementSaveReqVO.Type.IMAGE) {
+        if (type == IMAGE) {
             return new Preview(imageUrl, null, "IMAGE", false);
         }
         SystemStoreInfoDO store = DataPermissionUtils.executeIgnore(() -> stores.selectById(storeId));
@@ -275,7 +277,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
         if (!StringUtils.hasText(req.getName()) || req.getType() == null || req.getScope() == null) {
             throw exception(STORE_ADVERTISEMENT_CONFIG_REQUIRED);
         }
-        boolean all = req.getScope() == StoreAdvertisementSaveReqVO.Scope.ALL;
+        boolean all = ALL.equals(req.getScope());
         Set<Long> ids = all || req.getStoreIds() == null ? Set.of() : req.getStoreIds();
         if (!all && ids.isEmpty()) {
             throw exception(STORE_ADVERTISEMENT_STORE_REQUIRED);
@@ -288,8 +290,8 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     private void apply(StoreAdvertisementDO ad, StoreAdvertisementSaveReqVO req) {
         ad.setName(req.getName().trim());
         ad.setImageUrl(req.getImageUrl());
-        ad.setType(req.getType().name());
-        ad.setScope(req.getScope().name());
+        ad.setType(req.getType());
+        ad.setScope(req.getScope());
     }
 
     /** 更新广告和指定门店的关联。 */
@@ -400,8 +402,8 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     /** 组装广告管理列表和详情字段。 */
     private StoreAdvertisementRespVO response(StoreAdvertisementDO ad, List<Long> ids, long count, boolean canOperate) {
         boolean custom = !Boolean.TRUE.equals(ad.getDefaultFlag());
-        return new StoreAdvertisementRespVO(ad.getId(), ad.getName(), ad.getImageUrl(), ad.getScope(), ad.getType(),
-                ad.getDefaultFlag(), ad.getPublishStatus(), ad.getLastPublishedAt(), count,
+        return new StoreAdvertisementRespVO(ad.getId(), ad.getName(), ad.getImageUrl(), ad.getScope(),
+                ad.getType(), custom ? 0 : 1, ad.getPublishStatus(), ad.getLastPublishedAt(), count,
                 ids.stream().map(String::valueOf).toList(), canOperate, canOperate && custom,
                 canOperate && custom && DRAFT.equals(ad.getPublishStatus()));
     }

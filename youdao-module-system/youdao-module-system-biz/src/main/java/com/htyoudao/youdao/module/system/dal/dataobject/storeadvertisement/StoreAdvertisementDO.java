@@ -17,9 +17,9 @@ public class StoreAdvertisementDO extends BusinessBaseDO {
     private Long id;
     private String name;
     private String imageUrl;
-    private String type;
-    private String scope;
+    private Integer type;
+    private Integer scope;
     private Boolean defaultFlag;
-    private String publishStatus;
+    private Integer publishStatus;
     private LocalDateTime lastPublishedAt;
 }

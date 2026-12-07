@@ -39,6 +39,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Service
 @RequiredArgsConstructor
 public class StoreAdvertisementCacheService {
+    private static final int PENDING = 0;
+    private static final int RETRYING = 1;
+    private static final int DONE = 2;
     private static final int BATCH_SIZE = 200;
     private static final long DEVICE_WAIT_MILLIS = 50;
     private static final int VERSION_WIDTH = 20;
@@ -170,7 +173,7 @@ public class StoreAdvertisementCacheService {
         job.setAllStores(allStores);
         job.setStoreIds(allStores ? null : JsonUtils.toJsonString(storeIds.stream().distinct().sorted().toList()));
         job.setCursorStoreId(0L);
-        job.setStatus("PENDING");
+        job.setStatus(PENDING);
         job.setAttempts(0);
         job.setNextAt(LocalDateTime.now());
         jobs.insert(job);
@@ -230,7 +233,7 @@ public class StoreAdvertisementCacheService {
     /** 每轮限制任务数和批次数，释放数据库连接后再访问 Redis。 */
     private void drain() {
         List<StoreAdvertisementRefreshDO> due = jobs.selectList(Wrappers.<StoreAdvertisementRefreshDO>lambdaQuery()
-                .in(StoreAdvertisementRefreshDO::getStatus, "PENDING", "RETRYING")
+                .in(StoreAdvertisementRefreshDO::getStatus, PENDING, RETRYING)
                 .le(StoreAdvertisementRefreshDO::getNextAt, LocalDateTime.now())
                 .orderByAsc(StoreAdvertisementRefreshDO::getNextAt, StoreAdvertisementRefreshDO::getId).last("LIMIT 12"));
         for (StoreAdvertisementRefreshDO candidate : due) {
@@ -240,15 +243,15 @@ public class StoreAdvertisementCacheService {
             }
             try {
                 StoreAdvertisementRefreshDO job = jobs.selectById(candidate.getId());
-                if (job != null && !"DONE".equals(job.getStatus()) && !job.getNextAt().isAfter(LocalDateTime.now())) {
+                if (job != null && job.getStatus() != DONE && !job.getNextAt().isAfter(LocalDateTime.now())) {
                     process(job);
                 }
             } catch (RuntimeException ex) {
                 int attempts = candidate.getAttempts() + 1;
                 jobs.update(null, Wrappers.<StoreAdvertisementRefreshDO>lambdaUpdate()
                         .eq(StoreAdvertisementRefreshDO::getId, candidate.getId())
-                        .ne(StoreAdvertisementRefreshDO::getStatus, "DONE")
-                        .set(StoreAdvertisementRefreshDO::getStatus, "RETRYING")
+                        .ne(StoreAdvertisementRefreshDO::getStatus, DONE)
+                        .set(StoreAdvertisementRefreshDO::getStatus, RETRYING)
                         .set(StoreAdvertisementRefreshDO::getAttempts, attempts)
                         .set(StoreAdvertisementRefreshDO::getNextAt, LocalDateTime.now().plusSeconds(Math.min(300, 5L * attempts))));
                 log.warn("门店广告刷新待重试，任务={}", candidate.getId(), ex);
@@ -273,7 +276,7 @@ public class StoreAdvertisementCacheService {
             write(businessId, ids, version, load(businessId, ids, version));
             job.setCursorStoreId(ids.get(ids.size() - 1));
         }
-        job.setStatus(ids.size() < BATCH_SIZE ? "DONE" : "PENDING");
+        job.setStatus(ids.size() < BATCH_SIZE ? DONE : PENDING);
         job.setAttempts(0);
         job.setNextAt(LocalDateTime.now());
         jobs.updateById(job);
@@ -286,8 +289,8 @@ public class StoreAdvertisementCacheService {
                 DataPermissionUtils.executeIgnore(() -> mapper.selectEffective(businessId, ids));
         for (var row : rows) {
             result.put(row.getStoreId(), new StoreAdvertisementEffectiveRespVO(row.getAdId().toString(),
-                    row.getImageUrl(), row.getType(), row.getQrCodeUrl(), row.getLastPublishedAt(),
-                    Boolean.TRUE.equals(row.getDefaultFlag()), Long.toString(version)));
+                    row.getImageUrl(), row.getType(), row.getLastPublishedAt(),
+                    Boolean.TRUE.equals(row.getDefaultFlag()) ? 1 : 0, Long.toString(version)));
         }
         return result;
     }
@@ -316,9 +319,9 @@ public class StoreAdvertisementCacheService {
         return null;
     }
 
-    /** 每项目单独存放缓存。 */
+    /** 每项目独立缓存，数字格式使用新键，旧快照自然过期。 */
     private String key(long businessId) {
-        return "{store:advertisement:" + businessId + "}:data";
+        return "{store:advertisement:" + businessId + "}:data:v2";
     }
 
     /** 事务提交后执行刷新通知。 */

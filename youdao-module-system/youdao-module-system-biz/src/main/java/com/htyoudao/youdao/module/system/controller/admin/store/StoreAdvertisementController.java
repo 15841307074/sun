@@ -90,11 +90,11 @@ public class StoreAdvertisementController {
     /** 查询广告缓存刷新进度。 */
     @GetMapping("/refresh-status")
     @PreAuthorize("@ss.hasPermission('system:store:query')")
-    public CommonResult<String> refreshStatus(@RequestParam @Positive long refreshVersion) {
+    public CommonResult<Integer> refreshStatus(@RequestParam @Positive long refreshVersion) {
         return success(service.refreshStatus(refreshVersion));
     }
 
     public record PublishReq(@NotNull @Positive Long id) {}
     public record PreviewReq(@NotBlank @Size(max = 1024) String imageUrl,
-                             @NotNull StoreAdvertisementSaveReqVO.Type type, @NotNull @Positive Long storeId) {}
+                             @NotNull @Min(0) @Max(1) Integer type, @NotNull @Positive Long storeId) {}
 }

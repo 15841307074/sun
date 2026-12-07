@@ -20,7 +20,6 @@ public interface StoreAdvertisementMapper extends BaseMapperX<StoreAdvertisement
             <script>
             SELECT s.store_id AS storeId, COALESCE(a.id, d.id) AS adId,
                    COALESCE(a.image_url, d.image_url) AS imageUrl, COALESCE(a.type, d.type) AS type,
-                   CASE WHEN a.type = 'QR_ORDER' THEN s.store_qrcode_image ELSE NULL END AS qrCodeUrl,
                    COALESCE(a.last_published_at, d.last_published_at) AS lastPublishedAt,
                    (a.id IS NULL) AS defaultFlag
             FROM system_store_info s
@@ -28,14 +27,14 @@ public interface StoreAdvertisementMapper extends BaseMapperX<StoreAdvertisement
             LEFT JOIN system_store_advertisement a ON a.id = (
                 SELECT c.id FROM system_store_advertisement c
                 WHERE c.business_id = s.business_id AND c.deleted = 0 AND c.default_flag = 0
-                  AND c.publish_status = 'PUBLISHED'
-                  AND (c.scope = 'ALL' OR EXISTS (
+                  AND c.publish_status = 1
+                  AND (c.scope = 0 OR EXISTS (
                       SELECT 1 FROM system_store_advertisement_store r
                       WHERE r.business_id = c.business_id AND r.ad_id = c.id
                         AND r.store_id = s.store_id AND r.deleted = 0
                   ))
                 ORDER BY c.last_published_at DESC, c.id DESC LIMIT 1
-            ) AND (a.type = 'IMAGE' OR NULLIF(TRIM(s.store_qrcode_image), '') IS NOT NULL)
+            ) AND (a.type = 0 OR NULLIF(TRIM(s.store_qrcode_image), '') IS NOT NULL)
             WHERE s.business_id = #{businessId} AND s.deleted = 0 AND s.store_id IN
             <foreach collection="storeIds" item="storeId" open="(" separator="," close=")">#{storeId}</foreach>
             </script>
@@ -56,8 +55,7 @@ public interface StoreAdvertisementMapper extends BaseMapperX<StoreAdvertisement
         private Long storeId;
         private Long adId;
         private String imageUrl;
-        private String type;
-        private String qrCodeUrl;
+        private Integer type;
         private LocalDateTime lastPublishedAt;
         private Boolean defaultFlag;
     }

@@ -21,9 +21,9 @@ public interface StoreAdvertisementService {
     /** 删除自定义广告。 */
     StoreAdvertisementRespVO.Change delete(long id);
     /** 查询缓存任务状态。 */
-    String refreshStatus(long version);
+    Integer refreshStatus(long version);
     /** 取得指定门店的预览参数。 */
-    Preview preview(String imageUrl, StoreAdvertisementSaveReqVO.Type type, long storeId);
+    Preview preview(String imageUrl, int type, long storeId);
 
     /** 图片与扫码叠加参数。 */
     record Preview(String imageUrl, String qrCodeUrl, String renderMode, boolean missingQrCode) {}

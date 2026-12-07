@@ -54,8 +54,8 @@ class StoreAdvertisementServiceTest {
     @Test
     void publishingAgainKeepsOriginalTimestamp() {
         var original = ad(123L, false);
-        original.setScope("SELECTED");
-        original.setPublishStatus("PUBLISHED");
+        original.setScope(1);
+        original.setPublishStatus(1);
         original.setLastPublishedAt(LocalDateTime.of(2026, 12, 7, 10, 0));
         when(mapper.selectOne(any())).thenReturn(ad(1L, true), original);
         when(relations.selectList(any())).thenReturn(List.of());
@@ -72,7 +72,7 @@ class StoreAdvertisementServiceTest {
     @Test
     void systemDefaultCannotBeDeleted() {
         var original = ad(1L, true);
-        original.setScope("ALL");
+        original.setScope(0);
         when(mapper.selectOne(any())).thenReturn(original);
 
         assertEquals(STORE_ADVERTISEMENT_DEFAULT_NOT_OPERABLE.getCode(),
@@ -84,8 +84,8 @@ class StoreAdvertisementServiceTest {
     @Test
     void deletionQueuesRefreshForOriginalScope() {
         var original = ad(123L, false);
-        original.setScope("SELECTED");
-        original.setPublishStatus("PUBLISHED");
+        original.setScope(1);
+        original.setPublishStatus(1);
         when(mapper.selectOne(any())).thenReturn(ad(1L, true), original);
         var relation = new StoreAdvertisementStoreDO();
         relation.setStoreId(42L);
@@ -103,8 +103,8 @@ class StoreAdvertisementServiceTest {
     @Test
     void savingPublishedAdRefreshesOriginalAndNewStores() {
         var original = ad(123L, false);
-        original.setScope("SELECTED");
-        original.setPublishStatus("PUBLISHED");
+        original.setScope(1);
+        original.setPublishStatus(1);
         original.setImageUrl("test.png");
         LocalDateTime oldPublishedAt = LocalDateTime.of(2026, 12, 1, 10, 0);
         original.setLastPublishedAt(oldPublishedAt);
@@ -118,8 +118,8 @@ class StoreAdvertisementServiceTest {
         request.setId(123L);
         request.setName("门店活动");
         request.setImageUrl("test.png");
-        request.setType(StoreAdvertisementSaveReqVO.Type.IMAGE);
-        request.setScope(StoreAdvertisementSaveReqVO.Scope.SELECTED);
+        request.setType(0);
+        request.setScope(1);
         request.setStoreIds(Set.of(43L));
 
         var result = service.update(request);
