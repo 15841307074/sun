@@ -15,6 +15,10 @@ import java.util.List;
 @Mapper
 public interface StoreAdvertisementMapper extends BaseMapperX<StoreAdvertisementDO> {
 
+    /** 读取项目内需要回填广告缓存的门店编号。 */
+    @Select("SELECT store_id FROM system_store_info WHERE business_id = #{businessId} AND deleted = 0 ORDER BY store_id")
+    List<Long> selectProjectStoreIds(@Param("businessId") long businessId);
+
     /** 每家门店选最新一条已发布广告，缺少点餐码时回退默认图。 */
     @Select("""
             <script>

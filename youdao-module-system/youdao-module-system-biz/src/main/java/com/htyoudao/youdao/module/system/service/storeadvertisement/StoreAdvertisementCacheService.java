@@ -33,10 +33,10 @@ public class StoreAdvertisementCacheService {
     private static final int PENDING = 0;
     private static final int RETRYING = 1;
     private static final int DONE = 2;
-    private static final int MAX_TARGETED_STORES = 200;
+    private static final int REFRESH_BATCH_SIZE = 200;
     private static final int VERSION_WIDTH = 20;
     private static final long CACHE_MILLIS = 300_000;
-    // write-version 防止回填过期结果，all-version 仅在项目范围失效时推进。
+    // write-version 防止回填过期结果，全项目最后一批才推进 all-version。
     private static final DefaultRedisScript<Long> REFRESH = new DefaultRedisScript<>("""
             local version = ARGV[1]
             local newest = redis.call('HGET', KEYS[1], 'write-version')
@@ -49,18 +49,17 @@ public class StoreAdvertisementCacheService {
                 if not all or all < version then
                     redis.call('HSET', KEYS[1], 'all-version', version)
                 end
-            else
-                for i = 3, #ARGV, 2 do
-                    local field = ARGV[i]
-                    local entry = ARGV[i + 1]
-                    local snapshot = string.sub(entry, 1, 20)
-                    local current = redis.call('HGET', KEYS[1], field)
-                    local currentVersion = current and string.sub(current, 1, 20)
-                    if snapshot >= newest and (not current or snapshot >= currentVersion) then
-                        redis.call('HSET', KEYS[1], field, entry)
-                    elseif current and currentVersion < version then
-                        redis.call('HDEL', KEYS[1], field)
-                    end
+            end
+            for i = 3, #ARGV, 2 do
+                local field = ARGV[i]
+                local entry = ARGV[i + 1]
+                local snapshot = string.sub(entry, 1, 20)
+                local current = redis.call('HGET', KEYS[1], field)
+                local currentVersion = current and string.sub(current, 1, 20)
+                if snapshot >= newest and (not current or snapshot >= currentVersion) then
+                    redis.call('HSET', KEYS[1], field, entry)
+                elseif current and currentVersion < version then
+                    redis.call('HDEL', KEYS[1], field)
                 end
             end
             redis.call('EXPIRE', KEYS[1], 604800)
@@ -240,16 +239,34 @@ public class StoreAdvertisementCacheService {
         }
     }
 
-    /** 少量门店批量查库并更新缓存，大范围只推进项目版本。 */
+    /** 连续处理全部受影响门店，每批独立查库和写缓存。 */
     private void refresh(StoreAdvertisementRefreshDO job) {
         long businessId = job.getBusinessId();
-        List<Long> ids = Boolean.TRUE.equals(job.getAllStores())
-                ? List.of() : JsonUtils.parseArray(job.getStoreIds(), Long.class);
-        boolean all = Boolean.TRUE.equals(job.getAllStores()) || ids.size() > MAX_TARGETED_STORES;
+        boolean allStores = Boolean.TRUE.equals(job.getAllStores());
+        List<Long> ids = allStores
+                ? DataPermissionUtils.executeIgnore(() -> mapper.selectProjectStoreIds(businessId))
+                : JsonUtils.parseArray(job.getStoreIds(), Long.class);
+        for (int start = 0; start < ids.size(); start += REFRESH_BATCH_SIZE) {
+            int end = Math.min(start + REFRESH_BATCH_SIZE, ids.size());
+            refreshBatch(businessId, job.getId(), ids.subList(start, end), allStores && end == ids.size());
+        }
+        if (allStores && ids.isEmpty()) {
+            refreshBatch(businessId, job.getId(), List.of(), true);
+        }
+        jobs.update(null, Wrappers.<StoreAdvertisementRefreshDO>lambdaUpdate()
+                .eq(StoreAdvertisementRefreshDO::getId, job.getId())
+                .ne(StoreAdvertisementRefreshDO::getStatus, DONE)
+                .set(StoreAdvertisementRefreshDO::getStatus, DONE)
+                .set(StoreAdvertisementRefreshDO::getAttempts, 0)
+                .set(StoreAdvertisementRefreshDO::getNextAt, LocalDateTime.now()));
+    }
+
+    /** 批量查门店生效广告，并在一次 Redis 操作中更新。 */
+    private void refreshBatch(long businessId, long jobId, List<Long> ids, boolean finishProject) {
         List<String> args = new ArrayList<>();
-        args.add(versionPrefix(job.getId()));
-        args.add(all ? "1" : "0");
-        if (!all && !ids.isEmpty()) {
+        args.add(versionPrefix(jobId));
+        args.add(finishProject ? "1" : "0");
+        if (!ids.isEmpty()) {
             long version = mapper.selectVersion(businessId);
             List<StoreAdvertisementMapper.EffectiveRow> rows =
                     DataPermissionUtils.executeIgnore(() -> mapper.selectEffective(businessId, ids));
@@ -265,12 +282,6 @@ public class StoreAdvertisementCacheService {
         if (!Long.valueOf(1).equals(redis.execute(REFRESH, List.of(key(businessId)), args.toArray(Object[]::new)))) {
             throw new IllegalStateException("门店广告缓存刷新未确认");
         }
-        jobs.update(null, Wrappers.<StoreAdvertisementRefreshDO>lambdaUpdate()
-                .eq(StoreAdvertisementRefreshDO::getId, job.getId())
-                .ne(StoreAdvertisementRefreshDO::getStatus, DONE)
-                .set(StoreAdvertisementRefreshDO::getStatus, DONE)
-                .set(StoreAdvertisementRefreshDO::getAttempts, 0)
-                .set(StoreAdvertisementRefreshDO::getNextAt, LocalDateTime.now()));
     }
 
     /** 转换门店的生效广告记录。 */

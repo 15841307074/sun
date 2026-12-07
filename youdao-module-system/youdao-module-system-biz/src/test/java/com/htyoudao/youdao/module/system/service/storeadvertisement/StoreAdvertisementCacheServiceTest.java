@@ -15,12 +15,14 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -66,10 +68,47 @@ class StoreAdvertisementCacheServiceTest {
         verify(jobs).update(isNull(), any());
     }
 
-    /** 全项目更新只修改版本，缓存失败则保留任务等待重试。 */
+    /** 全项目刷新写完所有批次后才推进项目版本。 */
     @Test
     @SuppressWarnings("unchecked")
-    void allStoresBumpOneVersionAndKeepTaskOnRedisFailure() {
+    void allStoresRefreshInConsecutiveBatches() {
+        when(jobs.selectById(42L)).thenReturn(job(true, null));
+        var key = List.of("{store:advertisement:10}:data:v3");
+        List<Long> storeIds = LongStream.rangeClosed(1001, 2805).boxed().toList();
+        when(mapper.selectProjectStoreIds(10L)).thenReturn(storeIds);
+        when(mapper.selectVersion(10L)).thenReturn(42L);
+        when(mapper.selectEffective(eq(10L), anyCollection())).thenAnswer(call ->
+                call.<List<Long>>getArgument(1).stream().map(id -> {
+                    var row = newImage();
+                    row.setStoreId(id);
+                    return row;
+                }).toList());
+        List<Long> cachedStores = new ArrayList<>();
+        List<Integer> batchSizes = new ArrayList<>();
+        List<String> projectFlags = new ArrayList<>();
+        when(redis.execute(any(RedisScript.class), eq(key), any(Object[].class))).thenAnswer(call -> {
+            Object[] args = (Object[]) call.getRawArguments()[2];
+            projectFlags.add(args[1].toString());
+            batchSizes.add((args.length - 2) / 2);
+            for (int i = 2; i < args.length; i += 2) {
+                cachedStores.add(Long.valueOf(args[i].toString()));
+                assertTrue(args[i + 1].toString().contains("new.png"));
+            }
+            return 1L;
+        });
+
+        cache.refreshNow(10L, "42");
+
+        assertEquals(storeIds, cachedStores);
+        assertEquals(List.of(200, 200, 200, 200, 200, 200, 200, 200, 200, 5), batchSizes);
+        assertEquals(List.of("0", "0", "0", "0", "0", "0", "0", "0", "0", "1"), projectFlags);
+        verify(jobs).update(isNull(), any());
+    }
+
+    /** 空项目仍推进版本，缓存失败则保留任务等待重试。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void emptyProjectKeepsTaskOnRedisFailure() {
         when(jobs.selectById(42L)).thenReturn(job(true, null));
         var key = List.of("{store:advertisement:10}:data:v3");
         when(redis.execute(any(RedisScript.class), eq(key), eq("00000000000000000042"), eq("1")))
@@ -81,7 +120,7 @@ class StoreAdvertisementCacheServiceTest {
 
         verify(redis, times(2)).execute(any(RedisScript.class), eq(key), eq("00000000000000000042"), eq("1"));
         verify(jobs).update(isNull(), any());
-        verifyNoInteractions(mapper);
+        verify(mapper, times(2)).selectProjectStoreIds(10L);
     }
 
     /** 项目版本更新后，设备只回源查询自己的门店。 */
