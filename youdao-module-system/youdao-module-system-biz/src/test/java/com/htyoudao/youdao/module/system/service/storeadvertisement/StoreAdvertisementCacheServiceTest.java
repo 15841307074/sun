@@ -27,19 +27,17 @@ class StoreAdvertisementCacheServiceTest {
             mock(SystemStoreInfoMapper.class), mock(RedissonClient.class), mock(StringRedisTemplate.class),
             mock(PlatformTransactionManager.class));
 
-    /** 功能关闭期间不提交广告查询。 */
+    /** 缺少项目时不提交广告查询。 */
     @Test
-    void disabledFeatureSkipsExecutor() {
-        ReflectionTestUtils.setField(cache, "readExecutor", executor);
-
-        assertNull(cache.getForDevice(10L, 1L));
+    void missingBusinessSkipsExecutor() {
+        assertNull(cache.getForDevice(null, 1L));
         verifyNoInteractions(executor);
     }
 
     /** 广告线程池忙时返回空广告，广告机可以继续展示上次结果。 */
     @Test
     void saturatedExecutorDoesNotWaitForAdvertisement() {
-        enableLookup();
+        setReadExecutor();
         when(executor.submit(org.mockito.ArgumentMatchers.<Callable<StoreAdvertisementEffectiveRespVO>>any()))
                 .thenThrow(new RejectedExecutionException());
 
@@ -50,7 +48,7 @@ class StoreAdvertisementCacheServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void slowLookupIsCancelledAfterBudget() throws Exception {
-        enableLookup();
+        setReadExecutor();
         Future<StoreAdvertisementEffectiveRespVO> task = mock(Future.class);
         when(executor.submit(org.mockito.ArgumentMatchers.<Callable<StoreAdvertisementEffectiveRespVO>>any()))
                 .thenReturn(task);
@@ -60,9 +58,8 @@ class StoreAdvertisementCacheServiceTest {
         verify(task).cancel(true);
     }
 
-    /** 启用列表广告读取并注入测试线程池。 */
-    private void enableLookup() {
-        ReflectionTestUtils.setField(cache, "enabled", true);
+    /** 注入测试线程池。 */
+    private void setReadExecutor() {
         ReflectionTestUtils.setField(cache, "readExecutor", executor);
     }
 }

@@ -25,7 +25,7 @@ button{font:inherit;background:white;border:1px solid var(--line);border-radius:
 <main><div class="intro"><strong>接入约定</strong>
 <p>请求使用登录凭证 <code>Authorization: Bearer &lt;token&gt;</code> 及 <code>business-id</code>。网关前缀按环境配置。</p>
 <p>成功时 <code>code = 0</code>。ID 和刷新版本请按字符串处理，<code>lastPublishedAt</code> 使用毫秒时间戳。</p>
-<p>先初始化项目默认图，再启用 <code>system.store.advertisement.enabled</code>。广告机使用独立取图接口和缓存。</p>
+<p>上线前建表并初始化项目默认图。广告机使用独立取图接口和缓存。</p>
 <button id="expand" type="button">展开所有接口</button><button id="collapse" type="button">折叠所有接口</button><button id="export" type="button">下载 OpenAPI JSON</button></div>
 <h2>管理后台</h2>
 <details class="operation get"><summary><span class="method">GET</span><code>/admin-api/system/store/advertisement/page</code><span>分页查询广告图</span></summary><section><p>系统默认图优先展示，分页记录不返回关联门店 ID。</p><p><strong>权限</strong> system:store:query</p><h3>参数</h3><table><thead><tr><th>位置</th><th>字段</th><th>必填</th><th>类型</th><th>说明</th><th>示例</th></tr></thead><tbody><tr><td>header</td><td>business-id</td><td>是</td><td>string</td><td>登录账号当前操作的项目</td><td>10</td></tr><tr><td>query</td><td>pageNo</td><td>否</td><td>integer</td><td>页码</td><td>1</td></tr><tr><td>query</td><td>pageSize</td><td>否</td><td>integer</td><td>每页条数</td><td>20</td></tr></tbody></table>

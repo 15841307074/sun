@@ -240,7 +240,6 @@ public interface ErrorCodeConstants {
     ErrorCode STORE_BACKGROUND_PUBLISHED_NOT_EDITABLE = new ErrorCode(1_002_031_019, "已发布的门店背景模板不能编辑或删除");
     ErrorCode STORE_BACKGROUND_DEFAULT_NOT_OPERABLE = new ErrorCode(1_002_031_020, "系统默认模板不能关闭或删除");
     ErrorCode STORE_BACKGROUND_SCOPE_INVALID = new ErrorCode(1_002_031_021, "门店背景模板应用范围不合法");
-    ErrorCode STORE_ADVERTISEMENT_NOT_ENABLED = new ErrorCode(1_002_031_027, "门店广告图功能尚未启用");
     ErrorCode STORE_ADVERTISEMENT_NOT_EXISTS = new ErrorCode(1_002_031_028, "门店广告图不存在");
     ErrorCode STORE_ADVERTISEMENT_DEFAULT_NOT_INITIALIZED = new ErrorCode(1_002_031_029, "请先初始化当前项目的系统默认广告图");
     ErrorCode STORE_ADVERTISEMENT_DEFAULT_NOT_OPERABLE = new ErrorCode(1_002_031_030, "系统默认广告图仅支持修改图片");

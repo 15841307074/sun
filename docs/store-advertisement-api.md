@@ -1,13 +1,6 @@
 # 门店广告图接口
 
-执行 [建表和初始化 SQL](../sql/store_advertisement.sql)，为启用项目写入已确认的系统默认图，再设置以下配置。开关默认关闭，关闭时广告接口不读取缓存。
-
-~~~yaml
-system:
-  store:
-    advertisement:
-      enabled: true
-~~~
+上线前执行 [建表和初始化 SQL](../sql/store_advertisement.sql)，为使用门店广告的项目初始化系统默认图。
 
 ## 后台
 

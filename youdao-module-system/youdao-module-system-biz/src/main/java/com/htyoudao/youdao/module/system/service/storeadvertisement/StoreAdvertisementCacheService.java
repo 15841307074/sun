@@ -15,7 +15,6 @@ import jakarta.annotation.Resource;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RedissonClient;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -70,17 +69,9 @@ public class StoreAdvertisementCacheService {
     @Resource(name = "storeAdvertisementReadExecutor")
     private ThreadPoolTaskExecutor readExecutor;
 
-    @Value("${system.store.advertisement.enabled:false}")
-    private boolean enabled;
-
-    /** 返回广告模块是否已启用。 */
-    public boolean isEnabled() {
-        return enabled;
-    }
-
     /** 广告机取图限时等待，繁忙或超时时返回空结果。 */
     public StoreAdvertisementEffectiveRespVO getForDevice(Long businessId, long storeId) {
-        if (!enabled || businessId == null) {
+        if (businessId == null) {
             return null;
         }
         String source = DynamicDataSourceContextHolder.peek();
@@ -122,7 +113,7 @@ public class StoreAdvertisementCacheService {
 
     /** 批量读取门店生效图，缓存失效时使用受限查库。 */
     private Map<Long, StoreAdvertisementEffectiveRespVO> getAll(Long businessId, Collection<Long> storeIds) {
-        if (!enabled || businessId == null || storeIds.isEmpty()) {
+        if (businessId == null || storeIds.isEmpty()) {
             return Map.of();
         }
         Map<Long, StoreAdvertisementEffectiveRespVO> result = new HashMap<>();
@@ -189,7 +180,7 @@ public class StoreAdvertisementCacheService {
 
     /** 门店资料提交后单独刷新广告，失败不影响门店主流程。 */
     public void onStoresChanged(Long businessId, Collection<Long> storeIds) {
-        if (!enabled || businessId == null || storeIds.isEmpty()) {
+        if (businessId == null || storeIds.isEmpty()) {
             return;
         }
         List<Long> ids = List.copyOf(storeIds);
@@ -218,7 +209,7 @@ public class StoreAdvertisementCacheService {
     /** 周期恢复未完成的刷新任务。 */
     @Scheduled(fixedDelay = 5000)
     public void scheduleDrain() {
-        if (!enabled || !draining.compareAndSet(false, true)) {
+        if (!draining.compareAndSet(false, true)) {
             return;
         }
         try {

@@ -64,7 +64,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     /** 分页读取广告并按门店权限标识可操作项。 */
     @Override
     public PageResult<StoreAdvertisementRespVO> page(int pageNo, int pageSize) {
-        long businessId = business();
+        long businessId = BusinessContextHolder.getRequiredBusinessId();
         var page = mapper.selectPage(new Page<>(pageNo, pageSize), Wrappers.<StoreAdvertisementDO>lambdaQuery()
                 .eq(StoreAdvertisementDO::getBusinessId, businessId)
                 .orderByDesc(StoreAdvertisementDO::getDefaultFlag, StoreAdvertisementDO::getLastPublishedAt,
@@ -92,7 +92,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     /** 读取广告详情和已选门店。 */
     @Override
     public StoreAdvertisementRespVO get(long id) {
-        long businessId = business();
+        long businessId = BusinessContextHolder.getRequiredBusinessId();
         StoreAdvertisementDO ad = getAd(businessId, id);
         List<Long> ids = selectedIds(businessId, id);
         boolean canOperate = hasProjectPermission(businessId)
@@ -104,7 +104,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     /** 校验图片内容并存入项目的广告素材目录。 */
     @Override
     public String upload(MultipartFile file) {
-        long businessId = business();
+        long businessId = BusinessContextHolder.getRequiredBusinessId();
         if (file.isEmpty()) {
             throw exception(STORE_ADVERTISEMENT_IMAGE_EMPTY);
         }
@@ -157,7 +157,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public String create(StoreAdvertisementSaveReqVO req) {
-        long businessId = business();
+        long businessId = BusinessContextHolder.getRequiredBusinessId();
         validateUpload(businessId, req.getImageUrl(), null);
         Set<Long> ids = validateSave(businessId, req);
         lockProject(businessId);
@@ -175,7 +175,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public StoreAdvertisementRespVO.Change update(StoreAdvertisementSaveReqVO req) {
-        long businessId = business();
+        long businessId = BusinessContextHolder.getRequiredBusinessId();
         if (req.getId() == null) {
             throw exception(STORE_ADVERTISEMENT_NOT_EXISTS);
         }
@@ -207,7 +207,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public StoreAdvertisementRespVO.Change publish(long id) {
-        long businessId = business();
+        long businessId = BusinessContextHolder.getRequiredBusinessId();
         lockProject(businessId);
         StoreAdvertisementDO ad = getAd(businessId, id);
         requireCustom(ad);
@@ -225,7 +225,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public StoreAdvertisementRespVO.Change delete(long id) {
-        long businessId = business();
+        long businessId = BusinessContextHolder.getRequiredBusinessId();
         lockProject(businessId);
         StoreAdvertisementDO ad = getAd(businessId, id);
         requireCustom(ad);
@@ -240,7 +240,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     /** 查询当前项目的缓存任务进度。 */
     @Override
     public String refreshStatus(long version) {
-        long businessId = business();
+        long businessId = BusinessContextHolder.getRequiredBusinessId();
         var job = jobs.selectById(version);
         if (job == null || !Objects.equals(businessId, job.getBusinessId())) {
             throw exception(STORE_ADVERTISEMENT_REFRESH_NOT_EXISTS);
@@ -251,7 +251,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     /** 预览指定门店的广告组合，缺码时使用默认图片。 */
     @Override
     public Preview preview(String imageUrl, StoreAdvertisementSaveReqVO.Type type, long storeId) {
-        long businessId = business();
+        long businessId = BusinessContextHolder.getRequiredBusinessId();
         requireScope(businessId, false, Set.of(storeId));
         StoreAdvertisementDO stored = mapper.selectOne(Wrappers.<StoreAdvertisementDO>lambdaQuery()
                 .eq(StoreAdvertisementDO::getBusinessId, businessId).eq(StoreAdvertisementDO::getImageUrl, imageUrl)
@@ -414,13 +414,5 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     /** 按字符串返回缓存版本。 */
     private String versionString(Long version) {
         return version == null ? null : version.toString();
-    }
-
-    /** 获取广告模块当前项目。 */
-    private long business() {
-        if (!cache.isEnabled()) {
-            throw exception(STORE_ADVERTISEMENT_NOT_ENABLED);
-        }
-        return BusinessContextHolder.getRequiredBusinessId();
     }
 }

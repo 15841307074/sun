@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Set;
 
 import static com.htyoudao.youdao.module.system.enums.ErrorCodeConstants.STORE_ADVERTISEMENT_DEFAULT_NOT_OPERABLE;
-import static com.htyoudao.youdao.module.system.enums.ErrorCodeConstants.STORE_ADVERTISEMENT_NOT_ENABLED;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -39,27 +38,16 @@ class StoreAdvertisementServiceTest {
     @InjectMocks
     private StoreAdvertisementServiceImpl service;
 
-    /** 设置测试项目及广告开关。 */
+    /** 设置测试项目。 */
     @BeforeEach
     void prepare() {
         BusinessContextHolder.setBusinessId(10L);
-        when(cache.isEnabled()).thenReturn(true);
     }
 
     /** 清理测试项目上下文。 */
     @AfterEach
     void reset() {
         BusinessContextHolder.clear();
-    }
-
-    /** 开关关闭时返回广告业务错误码，并跳过数据库。 */
-    @Test
-    void disabledFeatureReturnsProjectErrorCode() {
-        when(cache.isEnabled()).thenReturn(false);
-
-        assertEquals(STORE_ADVERTISEMENT_NOT_ENABLED.getCode(),
-                assertThrows(ServiceException.class, () -> service.page(1, 20)).getCode());
-        verifyNoInteractions(mapper, relations);
     }
 
     /** 同一广告重复发布时不修改优先级。 */
