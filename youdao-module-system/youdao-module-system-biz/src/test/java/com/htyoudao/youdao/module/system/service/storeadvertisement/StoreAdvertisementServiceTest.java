@@ -20,6 +20,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
+import static com.htyoudao.youdao.module.system.enums.ErrorCodeConstants.STORE_ADVERTISEMENT_DEFAULT_NOT_OPERABLE;
+import static com.htyoudao.youdao.module.system.enums.ErrorCodeConstants.STORE_ADVERTISEMENT_NOT_ENABLED;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -50,6 +52,16 @@ class StoreAdvertisementServiceTest {
         BusinessContextHolder.clear();
     }
 
+    /** 开关关闭时返回广告业务错误码，并跳过数据库。 */
+    @Test
+    void disabledFeatureReturnsProjectErrorCode() {
+        when(cache.isEnabled()).thenReturn(false);
+
+        assertEquals(STORE_ADVERTISEMENT_NOT_ENABLED.getCode(),
+                assertThrows(ServiceException.class, () -> service.page(1, 20)).getCode());
+        verifyNoInteractions(mapper, relations);
+    }
+
     /** 同一广告重复发布时不修改优先级。 */
     @Test
     void publishingAgainKeepsOriginalTimestamp() {
@@ -75,8 +87,8 @@ class StoreAdvertisementServiceTest {
         original.setScope("ALL");
         when(mapper.selectOne(any())).thenReturn(original);
 
-        assertEquals("系统默认广告图仅支持修改图片",
-                assertThrows(ServiceException.class, () -> service.delete(1L)).getMessage());
+        assertEquals(STORE_ADVERTISEMENT_DEFAULT_NOT_OPERABLE.getCode(),
+                assertThrows(ServiceException.class, () -> service.delete(1L)).getCode());
         verify(mapper, never()).deleteById(anyLong());
     }
 

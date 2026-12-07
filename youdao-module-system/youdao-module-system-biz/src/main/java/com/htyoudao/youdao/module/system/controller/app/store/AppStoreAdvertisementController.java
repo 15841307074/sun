@@ -1,6 +1,5 @@
 package com.htyoudao.youdao.module.system.controller.app.store;
 
-import com.htyoudao.youdao.framework.common.exception.ServiceException;
 import com.htyoudao.youdao.framework.common.pojo.CommonResult;
 import com.htyoudao.youdao.framework.context.BusinessContextHolder;
 import com.htyoudao.youdao.framework.security.core.util.SecurityFrameworkUtils;
@@ -19,6 +18,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Set;
 
+import static com.htyoudao.youdao.framework.common.exception.enums.GlobalErrorCodeConstants.FORBIDDEN;
+import static com.htyoudao.youdao.framework.common.exception.enums.GlobalErrorCodeConstants.UNAUTHORIZED;
+import static com.htyoudao.youdao.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static com.htyoudao.youdao.framework.common.pojo.CommonResult.success;
 
 @Tag(name = "门店设备 - 广告图")
@@ -33,11 +35,14 @@ public class AppStoreAdvertisementController {
     /** 按现有门店账号权限返回广告机的生效广告。 */
     @GetMapping("/effective")
     public CommonResult<StoreAdvertisementEffectiveRespVO> effective(@RequestParam @Positive Long storeId) {
+        if (SecurityFrameworkUtils.getLoginUserId() == null) {
+            throw exception(UNAUTHORIZED);
+        }
         Long businessId = BusinessContextHolder.getRequiredBusinessId();
         OrgStoreSelectReqVO scope = new OrgStoreSelectReqVO();
         scope.setIncludeStoreIds(Set.of(storeId));
-        if (SecurityFrameworkUtils.getLoginUserId() == null || !stores.storeIds(scope).contains(storeId)) {
-            throw new ServiceException(403, "没有该门店的广告图访问权限");
+        if (!stores.storeIds(scope).contains(storeId)) {
+            throw exception(FORBIDDEN);
         }
         return success(advertisements.getForDevice(businessId, storeId));
     }

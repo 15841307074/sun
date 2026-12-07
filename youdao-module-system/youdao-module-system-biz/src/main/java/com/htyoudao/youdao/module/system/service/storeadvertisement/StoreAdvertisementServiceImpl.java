@@ -2,7 +2,6 @@ package com.htyoudao.youdao.module.system.service.storeadvertisement;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.htyoudao.youdao.framework.common.exception.ServiceException;
 import com.htyoudao.youdao.framework.common.pojo.PageResult;
 import com.htyoudao.youdao.framework.context.BusinessContextHolder;
 import com.htyoudao.youdao.framework.datapermission.core.util.DataPermissionUtils;
@@ -37,6 +36,10 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
+
+import static com.htyoudao.youdao.framework.common.exception.enums.GlobalErrorCodeConstants.FORBIDDEN;
+import static com.htyoudao.youdao.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.htyoudao.youdao.module.system.enums.ErrorCodeConstants.*;
 
 @Service
 @RequiredArgsConstructor
@@ -102,23 +105,26 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     @Override
     public String upload(MultipartFile file) {
         long businessId = business();
-        if (file.isEmpty() || file.getSize() > MAX_UPLOAD_BYTES) {
-            throw bad("请选择不超过 5 MB 的 JPG 或 PNG 图片");
+        if (file.isEmpty()) {
+            throw exception(STORE_ADVERTISEMENT_IMAGE_EMPTY);
+        }
+        if (file.getSize() > MAX_UPLOAD_BYTES) {
+            throw exception(STORE_ADVERTISEMENT_IMAGE_TOO_LARGE);
         }
         try {
             byte[] content = file.getBytes();
             if (content.length > MAX_UPLOAD_BYTES) {
-                throw bad("广告图片不能超过 5 MB");
+                throw exception(STORE_ADVERTISEMENT_IMAGE_TOO_LARGE);
             }
             String suffix = imageSuffix(content);
             String url = files.createFile("store-advertisement/" + businessId + "/" + UUID.randomUUID() + suffix, content);
             if (!StringUtils.hasText(url)) {
-                throw bad("广告图片上传失败");
+                throw exception(STORE_ADVERTISEMENT_IMAGE_UPLOAD_FAILED);
             }
             redis.opsForValue().set(uploadKey(businessId, url), "1", Duration.ofDays(1));
             return url;
         } catch (IOException ex) {
-            throw bad("广告图片读取失败");
+            throw exception(STORE_ADVERTISEMENT_IMAGE_READ_FAILED);
         }
     }
 
@@ -144,7 +150,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
                 }
             }
         }
-        throw bad("广告图片仅支持 JPG 和 PNG");
+        throw exception(STORE_ADVERTISEMENT_IMAGE_TYPE_INVALID);
     }
 
     /** 新建广告草稿，等待手动发布。 */
@@ -171,7 +177,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     public StoreAdvertisementRespVO.Change update(StoreAdvertisementSaveReqVO req) {
         long businessId = business();
         if (req.getId() == null) {
-            throw bad("请选择广告图");
+            throw exception(STORE_ADVERTISEMENT_NOT_EXISTS);
         }
         lockProject(businessId);
         StoreAdvertisementDO ad = getAd(businessId, req.getId());
@@ -237,7 +243,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
         long businessId = business();
         var job = jobs.selectById(version);
         if (job == null || !Objects.equals(businessId, job.getBusinessId())) {
-            throw bad("广告刷新任务不存在");
+            throw exception(STORE_ADVERTISEMENT_REFRESH_NOT_EXISTS);
         }
         return job.getStatus();
     }
@@ -256,7 +262,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
         }
         SystemStoreInfoDO store = DataPermissionUtils.executeIgnore(() -> stores.selectById(storeId));
         if (store == null || !Objects.equals(store.getBusinessId(), businessId)) {
-            throw bad("门店不存在");
+            throw exception(STORE_NOT_EXISTS);
         }
         if (!StringUtils.hasText(store.getStoreQrcodeImage())) {
             return new Preview(getDefault(businessId, false).getImageUrl(), null, "IMAGE", true);
@@ -267,12 +273,12 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     /** 校验自定义广告字段和选店权限。 */
     private Set<Long> validateSave(long businessId, StoreAdvertisementSaveReqVO req) {
         if (!StringUtils.hasText(req.getName()) || req.getType() == null || req.getScope() == null) {
-            throw bad("请填写广告名称、广告类型和适用门店");
+            throw exception(STORE_ADVERTISEMENT_CONFIG_REQUIRED);
         }
         boolean all = req.getScope() == StoreAdvertisementSaveReqVO.Scope.ALL;
         Set<Long> ids = all || req.getStoreIds() == null ? Set.of() : req.getStoreIds();
         if (!all && ids.isEmpty()) {
-            throw bad("请至少选择一家门店");
+            throw exception(STORE_ADVERTISEMENT_STORE_REQUIRED);
         }
         requireScope(businessId, all, ids);
         return ids;
@@ -315,7 +321,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     /** 校验全项目权限或所选门店权限。 */
     private void requireScope(long businessId, boolean all, Set<Long> ids) {
         if (all ? !hasProjectPermission(businessId) : !visibleStores(ids).containsAll(ids)) {
-            throw new ServiceException(403, "没有相应门店的广告图操作权限");
+            throw exception(FORBIDDEN);
         }
     }
 
@@ -350,7 +356,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
         }
         StoreAdvertisementDO ad = mapper.selectOne(query);
         if (ad == null) {
-            throw bad("请先初始化当前项目的系统默认广告图");
+            throw exception(STORE_ADVERTISEMENT_DEFAULT_NOT_INITIALIZED);
         }
         return ad;
     }
@@ -360,7 +366,7 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
         StoreAdvertisementDO ad = mapper.selectOne(Wrappers.<StoreAdvertisementDO>lambdaQuery()
                 .eq(StoreAdvertisementDO::getBusinessId, businessId).eq(StoreAdvertisementDO::getId, id));
         if (ad == null) {
-            throw bad("门店广告图不存在");
+            throw exception(STORE_ADVERTISEMENT_NOT_EXISTS);
         }
         return ad;
     }
@@ -368,14 +374,14 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     /** 拒绝对系统默认图执行发布和删除。 */
     private void requireCustom(StoreAdvertisementDO ad) {
         if (Boolean.TRUE.equals(ad.getDefaultFlag())) {
-            throw bad("系统默认广告图仅支持修改图片");
+            throw exception(STORE_ADVERTISEMENT_DEFAULT_NOT_OPERABLE);
         }
     }
 
     /** 校验图片来自当前项目的广告上传接口。 */
     private void validateUpload(long businessId, String url, String savedUrl) {
         if (!Objects.equals(url, savedUrl) && !Boolean.TRUE.equals(redis.hasKey(uploadKey(businessId, url)))) {
-            throw bad("请通过门店广告图上传接口上传图片");
+            throw exception(STORE_ADVERTISEMENT_IMAGE_NOT_UPLOADED);
         }
     }
 
@@ -413,13 +419,8 @@ public class StoreAdvertisementServiceImpl implements StoreAdvertisementService 
     /** 获取广告模块当前项目。 */
     private long business() {
         if (!cache.isEnabled()) {
-            throw bad("门店广告图功能尚未启用");
+            throw exception(STORE_ADVERTISEMENT_NOT_ENABLED);
         }
         return BusinessContextHolder.getRequiredBusinessId();
-    }
-
-    /** 构造广告业务错误。 */
-    private ServiceException bad(String message) {
-        return new ServiceException(400, message);
     }
 }
