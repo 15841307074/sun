@@ -54,7 +54,7 @@ class StoreAdvertisementCacheServiceTest {
     @SuppressWarnings("unchecked")
     void singleStoreRefreshesItsCacheOnSave() {
         when(jobs.selectById(42L)).thenReturn(job(false, "[1001]"));
-        var key = List.of("{store:advertisement:10}:data:v3");
+        var key = List.of("{store:advertisement:10}:data:v4");
         when(mapper.selectVersion(10L)).thenReturn(42L);
         when(mapper.selectEffective(10L, List.of(1001L))).thenReturn(List.of(newImage()));
         when(redis.execute(any(RedisScript.class), eq(key), eq("00000000000000000042"), eq("0"), eq("1001"),
@@ -73,7 +73,7 @@ class StoreAdvertisementCacheServiceTest {
     @SuppressWarnings("unchecked")
     void allStoresRefreshInConsecutiveBatches() {
         when(jobs.selectById(42L)).thenReturn(job(true, null));
-        var key = List.of("{store:advertisement:10}:data:v3");
+        var key = List.of("{store:advertisement:10}:data:v4");
         List<Long> storeIds = LongStream.rangeClosed(1001, 2805).boxed().toList();
         when(mapper.selectProjectStoreIds(10L)).thenReturn(storeIds);
         when(mapper.selectVersion(10L)).thenReturn(42L);
@@ -110,7 +110,7 @@ class StoreAdvertisementCacheServiceTest {
     @SuppressWarnings("unchecked")
     void emptyProjectKeepsTaskOnRedisFailure() {
         when(jobs.selectById(42L)).thenReturn(job(true, null));
-        var key = List.of("{store:advertisement:10}:data:v3");
+        var key = List.of("{store:advertisement:10}:data:v4");
         when(redis.execute(any(RedisScript.class), eq(key), eq("00000000000000000042"), eq("1")))
                 .thenReturn(null, 1L);
 
@@ -130,7 +130,7 @@ class StoreAdvertisementCacheServiceTest {
         HashOperations<String, Object, Object> hash = mock(HashOperations.class);
         when(redis.opsForHash()).thenReturn(hash);
         var old = new StoreAdvertisementEffectiveRespVO("1", "old.png", 0, null, 1, "41");
-        var key = "{store:advertisement:10}:data:v3";
+        var key = "{store:advertisement:10}:data:v4";
         String prior = "00000000000000000041" + JsonUtils.toJsonString(java.util.Map.of(
                 "expiresAt", System.currentTimeMillis() + 60_000, "ad", old));
         when(hash.multiGet(key, List.of("all-version", "1001")))
@@ -151,7 +151,7 @@ class StoreAdvertisementCacheServiceTest {
     void concurrentMissesCanReachTheDatabase() throws Exception {
         HashOperations<String, Object, Object> hash = mock(HashOperations.class);
         when(redis.opsForHash()).thenReturn(hash);
-        var key = "{store:advertisement:10}:data:v3";
+        var key = "{store:advertisement:10}:data:v4";
         when(hash.multiGet(key, List.of("all-version", "1001"))).thenReturn(Arrays.asList(null, null));
         when(mapper.selectVersion(10L)).thenReturn(42L);
         var enteredDatabase = new CountDownLatch(4);

@@ -310,9 +310,9 @@ public class StoreAdvertisementCacheService {
         }
     }
 
-    /** 按项目保存缓存及失效版本。 */
+    /** 使用新版缓存键，避免读取旧规则下的缺码默认图。 */
     private String key(long businessId) {
-        return "{store:advertisement:" + businessId + "}:data:v3";
+        return "{store:advertisement:" + businessId + "}:data:v4";
     }
 
     /** 事务提交后执行刷新通知。 */

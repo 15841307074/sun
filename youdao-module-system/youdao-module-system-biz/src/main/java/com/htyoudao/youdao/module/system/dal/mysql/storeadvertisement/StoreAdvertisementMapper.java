@@ -19,7 +19,7 @@ public interface StoreAdvertisementMapper extends BaseMapperX<StoreAdvertisement
     @Select("SELECT store_id FROM system_store_info WHERE business_id = #{businessId} AND deleted = 0 ORDER BY store_id")
     List<Long> selectProjectStoreIds(@Param("businessId") long businessId);
 
-    /** 每家门店选最新一条已发布广告，缺少点餐码时回退默认图。 */
+    /** 每家门店选最新一条已发布广告，未匹配时使用系统默认图。 */
     @Select("""
             <script>
             SELECT s.store_id AS storeId, COALESCE(a.id, d.id) AS adId,
@@ -38,7 +38,7 @@ public interface StoreAdvertisementMapper extends BaseMapperX<StoreAdvertisement
                         AND r.store_id = s.store_id AND r.deleted = 0
                   ))
                 ORDER BY c.last_published_at DESC, c.id DESC LIMIT 1
-            ) AND (a.type = 0 OR NULLIF(TRIM(s.store_qrcode_image), '') IS NOT NULL)
+            )
             WHERE s.business_id = #{businessId} AND s.deleted = 0 AND s.store_id IN
             <foreach collection="storeIds" item="storeId" open="(" separator="," close=")">#{storeId}</foreach>
             </script>

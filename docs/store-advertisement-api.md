@@ -35,6 +35,6 @@ GET /app-api/system/store/advertisement/effective?storeId=1001 使用门店账�
 
 该接口按门店返回当前生效的广告。后台 /get 按广告 ID 返回编辑详情。
 
-响应的 data 包含 adId、imageUrl、type、lastPublishedAt、defaultFlag 和 version，图片字段只有 imageUrl。type 为 0 时直接展示图片。type 为 1 时 imageUrl 是上传的广告底图，设备可从 GET /app-api/system/DC/store/getInfo?id=1001 返回的 storeQrcodeImage 取门店点餐码，叠加在图片中央。最新广告需叠加二维码而门店缺码时，返回 type 为 0 的默认图。后台预览可以依据 QR_OVERLAY_CENTER 或 IMAGE 渲染，并提示门店缺码。
+响应的 data 包含 adId、imageUrl、type、lastPublishedAt、defaultFlag 和 version，图片字段只有 imageUrl。type 为 0 时直接展示图片。type 为 1 时返回上传的背景图，前端可从 GET /app-api/system/DC/store/getInfo?id=1001 返回的 storeQrcodeImage 取门店点餐码并自行叠加。门店缺码时也返回匹配到的背景图。只有未匹配到自定义广告时才返回系统默认图。后台预览可依据 QR_OVERLAY_CENTER 或 IMAGE 渲染，并提示门店缺码。
 
 广告机直接读取独立 Redis 缓存。缓存缺失、过期或版本落后时，接口按门店查库并回填。请求使用 System 服务常规的 Redis 和数据库连接。
