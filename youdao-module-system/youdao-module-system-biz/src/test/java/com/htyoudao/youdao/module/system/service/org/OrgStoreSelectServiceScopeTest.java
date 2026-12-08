@@ -190,6 +190,37 @@ class OrgStoreSelectServiceScopeTest {
         assertTrue(service.storeIds(request).isEmpty());
     }
 
+    @Test
+    void treeKeywordFindsOrganizationStoresEvenIfStoreNameAlsoPresent() {
+        OrgStoreSelectReqVO request = new OrgStoreSelectReqVO();
+        request.setKeyword("组织200");
+        request.setStoreName("之前的关键词");
+
+        var roots = service.tree(request);
+        assertEquals(List.of(200L), roots.stream().map(node -> node.getId()).toList());
+        var child = roots.get(0).getChildren().get(0);
+        assertEquals(300L, child.getId());
+        assertEquals(List.of(501L), child.getChildren().stream().map(node -> node.getId()).toList());
+
+        request.setKeyword(" ");
+        request.setStoreName("组织200");
+        assertEquals(501L, service.tree(request).get(0).getChildren().get(0).getChildren().get(0).getId());
+
+        request.setKeyword("a");
+        assertEquals(501L, service.tree(request).get(0).getChildren().get(0).getChildren().get(0).getId());
+    }
+
+    @Test
+    void treeOrganizationSearchKeepsOnlyTheDirectlyManagedStoreOutsideAssignedBranch() {
+        when(managers.getStoreIdsByUserId(7L, 10L)).thenReturn(List.of(502L));
+        OrgStoreSelectReqVO request = new OrgStoreSelectReqVO();
+        request.setKeyword("组织400");
+
+        var roots = service.tree(request);
+        assertEquals(List.of(502L), roots.stream().map(node -> node.getId()).toList());
+        assertEquals(1, roots.get(0).getIsStore());
+    }
+
     private List<SystemStoreInfoDO> selectStores(LambdaQueryWrapper<SystemStoreInfoDO> query) {
         var matcher = QUERY_VALUE.matcher(query.getCustomSqlSegment());
         Object[] values = matcher.results().map(match -> query.getParamNameValuePairs().get(match.group(1))).toArray();

@@ -97,7 +97,10 @@ public class OrgStoreSelectServiceImpl implements OrgStoreSelectService {
 
     @Override
     public List<OrgTreeNode> tree(OrgStoreSelectReqVO request) {
-        TreeData data = loadTree(request, request.getKeyword(), request.getStoreName());
+        // 优先使用旧关键词，避免同一搜索框的两个字段叠加筛选。
+        String keyword = request.getKeyword();
+        String storeName = StringUtils.hasText(keyword) ? null : request.getStoreName();
+        TreeData data = loadTree(request, keyword, storeName, true);
         Map<Long, OrgTreeNode> nodes = new LinkedHashMap<>();
         for (OrgDO org : data.organizations()) {
             OrgTreeNode node = BeanUtils.toBean(org, OrgTreeNode.class);
@@ -127,7 +130,7 @@ public class OrgStoreSelectServiceImpl implements OrgStoreSelectService {
     @Override
     public List<OrgStoreTreeRespVO> flatTree(OrgStoreSelectReqVO request) {
         String keyword = request.getKeyword() != null ? request.getKeyword() : request.getStoreName();
-        TreeData data = loadTree(request, keyword, null);
+        TreeData data = loadTree(request, keyword, null, false);
         Set<Long> includedOrgIds = data.organizations().stream().map(OrgDO::getId).collect(Collectors.toSet());
         Map<Long, Integer> storeCounts = new HashMap<>();
         for (SystemStoreInfoDO store : data.stores()) {
@@ -348,7 +351,8 @@ public class OrgStoreSelectServiceImpl implements OrgStoreSelectService {
         return option;
     }
 
-    private TreeData loadTree(OrgStoreSelectReqVO request, String searchKeyword, String storeName) {
+    private TreeData loadTree(OrgStoreSelectReqVO request, String searchKeyword, String storeName,
+                              boolean matchStoreOrganization) {
         QueryContext context = resolveContext(request);
         Set<Long> operableOrgIds = new HashSet<>(Boolean.TRUE.equals(context.permission().getAll())
                 ? context.orgBranchIds() : context.permission().getOrgIds());
@@ -374,7 +378,10 @@ public class OrgStoreSelectServiceImpl implements OrgStoreSelectService {
             Set<Long> matchingBranch = descendants(context.orgs(), matchedOrgs);
             keptOrgIds.retainAll(matchingBranch);
             keptOrgIds.addAll(matchedOrgs);
-            stores = stores.stream().filter(store -> matchingBranch.contains(store.getOrgId())
+            // 直接管理的门店可用所属组织名搜到，组织节点仍按可见分支展示。
+            Set<Long> storeBranch = matchStoreOrganization
+                    ? orgBranchesByName(context.orgs(), keyword) : matchingBranch;
+            stores = stores.stream().filter(store -> storeBranch.contains(store.getOrgId())
                     || matches(store.getStoreName(), keyword)).toList();
         }
         Set<Long> displayOrgIds = new HashSet<>();
