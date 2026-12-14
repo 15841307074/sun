@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>下单抽奖防刷方案｜产品评审稿</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172c39;--muted:#506574;--line:#dce4e6;--orange:#bd4815;--warm:#fff2e6;--teal:#096950;--soft:#e7f6ef;--red:#a53136;--pink:#fcecec}
+html{scroll-behavior:smooth;scroll-padding-top:86px}
+body{margin:0;background:#f3f5f5;color:var(--ink);font:16px/1.75 "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif}
+button,a{font:inherit;color:inherit}button{cursor:pointer;border:0}a{text-decoration:none}
+button:focus-visible,a:focus-visible{outline:3px solid #147f9b;outline-offset:3px}
+nav{position:sticky;top:0;z-index:1;background:#fff;border-bottom:1px solid var(--line)}
+.bar,main{width:min(1080px,94%);margin:auto}
+.bar,.links,.row,.head{display:flex;align-items:center;gap:20px}
+.bar{min-height:65px;justify-content:space-between;font-size:14px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800}
+.brand:before{content:"";width:16px;height:16px;border-radius:4px;background:#eb6c32;transform:rotate(-12deg)}
+.links a:hover{color:var(--orange)}
+.print{padding:7px 16px;border-radius:7px;background:var(--ink);color:white}
+main{margin:26px auto 48px}
+section{background:white;border:1px solid var(--line);border-radius:16px;margin-bottom:22px;padding:38px 44px}
+h1,h2,h3,p,figure{margin:0}
+h1,h2,h3{line-height:1.35;letter-spacing:-.02em}
+h1{font-size:clamp(30px,4.1vw,48px);margin:14px 0}
+h2{font-size:28px}
+h3{font-size:19px;margin:28px 0 12px}
+p{color:var(--muted)}b,strong{font-weight:700}
+.hero{display:grid;grid-template-columns:1fr 270px;align-items:center;gap:34px;padding:36px 42px;margin:-38px -44px 32px;background:#15333e;color:white;border-radius:15px 15px 0 0}
+.hero p{color:#d6e5e7;max-width:620px}
+.hero .tag{color:#ffbf91;font-weight:bold;font-size:14px}
+.ticket{background:#fff8eb;color:var(--ink);padding:18px 23px;border-radius:11px;transform:rotate(2deg);box-shadow:0 8px 0 #0b2731}
+.ticket strong{font-size:26px;display:block;color:var(--orange);padding:4px 0 12px;border-bottom:2px dashed #d8c8ae}
+.ticket small{display:block;margin-top:10px;font-size:13px}
+.head{align-items:baseline;gap:13px;margin-bottom:10px}
+.head span{font-size:14px;font-weight:700;color:var(--orange);letter-spacing:.05em}
+.intro{margin:0 0 22px}
+.steps,.branches,.cards,.samples,.summary{display:grid;gap:14px}
+.steps,.cards,.samples,.summary{grid-template-columns:repeat(3,1fr)}
+.steps{gap:32px;margin-top:22px}
+.steps>div,.branches>div,.cards>div,.samples>div{padding:16px 18px;border-radius:10px}
+.steps>div{position:relative;background:#edf3f5}
+.steps>div+div:before{content:"→";position:absolute;left:-27px;top:calc(50% - 20px);font-size:23px;color:#68828a}
+.steps b,.branches b,.cards b,.samples b{display:block;margin:0 0 5px;font-size:17px}
+.steps p,.branches p,.cards p,.samples p{font-size:15px}
+.fork{text-align:center;font-size:15px;font-weight:700;margin:12px 0}
+.fork:before,.fork:after{content:"↓";margin:0 15px;color:#71838c}
+.branches{grid-template-columns:repeat(3,1fr)}
+.green{background:var(--soft);color:var(--teal)}.amber{background:var(--warm);color:var(--orange)}.red{background:var(--pink);color:var(--red)}
+.note{margin-top:20px;padding:13px 18px;background:#f5f8f8;border-left:4px solid #65818d;font-size:15px;color:#364d59}
+.note strong{color:var(--ink)}
+.cards>div,.samples>div{border:1px solid var(--line)}
+.cards strong{font-size:27px;color:var(--teal);display:block;margin:3px 0}
+.cards>div:last-child strong{color:var(--red)}
+.sub{font-size:14px;color:var(--muted)}
+.tabs{display:flex;gap:7px;flex-wrap:wrap;margin:20px 0 14px}
+.tabs button{font-size:15px;background:#eff3f4;border-radius:7px;padding:8px 15px;font-weight:600}
+.tabs button[aria-pressed=true]{background:var(--ink);color:white}
+.tabs button[aria-pressed=false]:hover{background:#e0e9eb}
+.demo{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.demo h3{margin:0;padding:18px 24px 0}
+.timeline{list-style:none;margin:12px 24px 16px;padding:0}
+.timeline li{display:grid;grid-template-columns:60px 1fr;gap:20px;position:relative;align-items:baseline;padding:5px 0}
+.timeline li:before{content:"";position:absolute;left:60px;top:16px;width:8px;height:8px;border-radius:50%;background:#dc7138}
+.timeline time{color:var(--muted);font-variant-numeric:tabular-nums;font-size:14px}
+.summary{border-top:1px solid var(--line);padding:16px 24px;background:#f6f9f9}
+.summary p{font-size:13px}.summary b{font-size:18px}
+.message{padding:13px 24px;font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.65;text-align:left}
+td,th{padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#edf3f5;color:#35505f;font-size:14px}
+td:first-child{font-weight:700;width:23%}td:last-child{color:#405863}
+em{font-style:normal;color:var(--orange);font-weight:700}
+.samples>div{background:#f8fafb}
+.samples b{color:#165e54}
+.samples div:last-child b{color:var(--red)}
+.copy{border:1px solid #ecd9c8;border-radius:10px;background:#fffbf5;padding:17px 20px;font-size:15px;color:#604633}
+.rollout{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:18px}
+.rollout div{padding:18px 20px;background:#f3f7f7;border-radius:10px}
+.rollout h3{margin:0 0 8px}
+.rollout p{font-size:15px}
+.check{list-style:none;padding:0;margin:10px 0 0}
+.check li{display:flex;gap:10px;margin:7px 0;line-height:1.6}
+.check li:before{content:"✓";color:var(--teal);font-weight:bold}
+.printCases{display:none}
+footer{color:var(--muted);font-size:13px;display:flex;justify-content:space-between;gap:10px}
+@media(max-width:850px){
+ .bar{gap:10px}.links{gap:13px}.brand{display:none}.print{padding:7px 10px}
+ section{padding:26px}.hero{margin:-26px -26px 26px;padding:30px;grid-template-columns:1fr 220px;gap:22px}
+ .ticket{padding:14px}.ticket strong{font-size:21px}.steps>div,.branches>div,.cards>div,.samples>div{padding:13px}
+}
+@media(max-width:650px){
+ body{font-size:15px}section{padding:21px 16px;margin-bottom:14px}main{margin-top:14px}
+ .hero{margin:-21px -16px 23px;padding:24px 18px;grid-template-columns:1fr;gap:18px}
+ .ticket{transform:none;box-shadow:none}.ticket strong{padding:0;border:none}.ticket small{margin:3px 0 0}
+ .bar{min-height:54px;font-size:13px}.links{gap:12px;white-space:nowrap;overflow:auto}.print{flex:none;font-size:12px}
+ .head{display:block}.head span{display:block;margin-bottom:4px}h2{font-size:23px}h3{font-size:18px}
+ .steps,.branches,.cards,.samples,.rollout{grid-template-columns:1fr;gap:9px}
+ .steps{gap:25px}.steps>div+div:before{content:"↓";left:48%;top:-32px}
+ .cards strong{font-size:20px}.cards b{margin:0}.tabs button{font-size:14px;padding:7px 10px}
+ .timeline{margin:10px 14px 16px}.demo h3{padding:14px 14px 0}
+ .summary{gap:8px;padding:12px 14px}.summary b{font-size:15px}.summary p{font-size:12px}.message{padding:12px 14px}
+ table,tbody,tr,td{display:block;width:100%}thead{display:none}
+ tr{border-bottom:1px solid var(--line);padding:10px 0}
+ td,td:first-child{width:100%;border:0;padding:3px 0}
+ td+td:before{content:attr(data-label) " · ";font-weight:600;color:var(--teal);font-size:13px}
+ footer{display:block}
+}
+@page{size:A4;margin:13mm}
+@media print{
+ *{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ body{font-size:10pt;background:white;line-height:1.54}
+ nav,.demo,.tabs,footer{display:none}.printCases{display:table}
+ main{width:100%;margin:0}section{padding:0;border:0;margin:0;break-before:page}
+ section:first-child{break-before:auto}
+ .hero{margin:0 0 18px;padding:22px;grid-template-columns:1fr 192px;gap:18px;border-radius:10px}
+ .ticket{transform:none;box-shadow:none;padding:12px}.ticket strong{font-size:17px}.ticket small{font-size:11px}
+ h1{font-size:26px;margin:7px 0}h2{font-size:21px}h3{font-size:16px;margin:17px 0 8px}
+ .head{display:flex;margin-bottom:8px}.head span,.hero .tag{font-size:12px}
+ .intro{margin-bottom:12px}.note,.copy,.rollout p,.steps p,.branches p,.samples p,.cards p,.sub{font-size:12.5px}
+ .steps,.cards,.branches,.samples{grid-template-columns:repeat(3,1fr);gap:9px}.steps{gap:27px;margin-top:13px}
+ .steps>div,.cards>div,.branches>div,.samples>div,.rollout div{padding:11px}
+ .steps b,.branches b,.samples b,.cards b{font-size:14px}.cards strong{font-size:19px}
+ .steps>div+div:before{content:"→";left:-23px;top:calc(50% - 17px);font-size:18px}
+ .note,.copy{padding:10px 13px;margin-top:13px}.fork{font-size:13px;margin:8px 0}
+ table{display:table;font-size:12.5px;line-height:1.55}thead{display:table-header-group}tbody{display:table-row-group}tr{display:table-row;break-inside:avoid}
+ td,th,td:first-child{display:table-cell;font-size:12.5px;padding:8px;border-bottom:1px solid var(--line);width:auto}
+ td:first-child{width:22%}td+td:before{content:none}.rollout{grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+ .check li{margin:5px 0}h3{break-after:avoid}
+}
+</style>
+</head>
+<body>
+<nav aria-label="文档导航"><div class="bar">
+  <div class="brand">营销活动 · 产品评审</div>
+  <div class="links"><a href="#flow">业务流程</a><a href="#examples">场景演示</a><a href="#rewards">奖品处理</a><a href="#review">评审决策</a></div>
+  <button class="print" type="button" onclick="window.print()">打印 / PDF</button>
+</div></nav>
+<main>
+<section id="flow">
+  <header class="hero">
+    <div><div class="tag">转盘与福袋　/　产品评审稿　·　待确认</div>
+    <h1>下单抽奖防刷方案</h1>
+    <p>支付后马上抽，订单完成后再发奖。每次下单抽奖都对应一笔消费，退款时只处理这笔订单带来的机会和奖品。</p></div>
+    <div class="ticket"><span>中奖结果示例</span><strong>抽中 5 元优惠券</strong><small>待订单完成 · 暂不可使用</small><small>订单完成后，优惠券将发到卡包。</small></div>
+  </header>
+  <div class="head"><span>业务流程</span><h2>用户照常抽奖，奖品先保留</h2></div>
+  <p class="intro">现有流程中，用户可能在取餐前就收到奖品，随后退掉订单。建议把「看到中奖结果」和「可以使用奖品」分成两步。以下规则供评审，适用于通过下单获得的抽奖机会。</p>
+  <figure aria-label="从支付到抽奖，再按订单结果决定是否发放奖品">
+    <div class="steps">
+      <div><b>支付成功</b><p>实付达到门槛，且符合门店、商品、人群和时段要求，每笔符合条件的订单送一次机会。</p></div>
+      <div><b>立即抽奖</b><p>用户当场看到结果。使用下单机会时，系统记住用的是哪一笔订单。</p></div>
+      <div><b>中奖先留奖</b><p>预留这份奖品，其他人不能再抽走。奖品显示在「我的奖品」中，暂不可领取。</p></div>
+    </div>
+    <div class="fork">中奖后，看这笔订单的结果</div>
+    <div class="branches">
+      <div class="green"><b>订单完成 → 发奖</b><p>确认订单满足条件、没有退款在途后，自动发奖。若抽奖时已完成，可直接进入发奖流程。</p></div>
+      <div class="amber"><b>退款处理中 → 暂停</b><p>保留奖品，暂停发放。退款失败或撤回后，按订单当前状态继续处理。</p></div>
+      <div class="red"><b>全额退款 → 取消</b><p>待发奖品失效，释放预留库存。已抽过的次数计入原上限，不能再抽一次。</p></div>
+    </div>
+  </figure>
+  <h3>为什么退款后不能把抽过的次数还回去？</h3>
+  <p>如果没抽中就能退款重来，用户可以一直试到中奖。以每天最多抽 3 次为例，假设每一单都在抽完后退款，且暂不考虑额外的退款频率限制。</p>
+  <div class="cards" style="margin-top:14px">
+    <div><b>第一单 · 未中奖后退款</b><strong>还可抽 2 次</strong><p>已用 1 次。退款不恢复这一次。</p></div>
+    <div><b>第二单 · 未中奖后退款</b><strong>还可抽 1 次</strong><p>已用 2 次。要再抽需重新获得机会。</p></div>
+    <div><b>第三单 · 中奖后退款</b><strong>还可抽 0 次</strong><p>取消待发奖品，当天抽奖上限已用完。</p></div>
+  </div>
+  <aside class="note"><strong>两种次数要分清。</strong>「手里有几次机会」取决于下单、分享等任务。「今天最多还能抽几次」取决于活动上限。没抽就退款，只收回该笔订单赠送的机会，当天还能抽的次数上限不变。</aside>
+</section>
+<section id="examples">
+  <div class="head"><span>场景演示</span><h2>同一笔 15 元订单，会有哪几种结果？</h2></div>
+  <p>假设实付满 10 元送 1 次，下单前没有可用机会，每天最多抽 3 次。中奖示例为 5 元优惠券。</p>
+  <div class="tabs" role="group" aria-label="选择一个订单场景"></div>
+  <div class="demo" aria-live="polite" aria-atomic="true">
+    <h3 id="caseTitle"></h3><ol class="timeline"></ol>
+    <div class="summary">
+      <div><p>本单可用机会</p><b id="chance"></b></div>
+      <div><p>当日剩余上限</p><b id="limit"></b></div>
+      <div><p>奖品结果</p><b id="prize"></b></div>
+    </div>
+    <div id="notice" class="message"></div>
+  </div>
+  <table class="printCases"><thead><tr><th>订单场景</th><th>发生了什么</th><th>最终结果</th></tr></thead><tbody></tbody></table>
+  <h3>有多笔订单，退哪一笔影响哪一次？</h3>
+  <p class="intro">假设同一用户有下列 3 笔订单，每笔各送 1 次，只抽了 1 次。系统优先使用最早获得且仍有效的下单机会。下表各行分别假设只退该笔订单。</p>
+  <table><thead><tr><th>订单与实付</th><th>抽奖情况</th><th>如果这笔订单全退</th></tr></thead>
+    <tbody>
+      <tr><td>A001 · 15 元</td><td>已抽中优惠券，待发放</td><td>取消这张券。A002 和 A003 的 2 次机会仍可用。</td></tr>
+      <tr><td>A002 · 20 元</td><td>尚未使用</td><td>撤销 A002 的机会。A001 的奖品仍保留，A003 还可抽 1 次。</td></tr>
+      <tr><td>A003 · 30 元</td><td>尚未使用</td><td>撤销 A003 的机会。A001 的奖品仍保留，A002 还可抽 1 次。</td></tr>
+    </tbody>
+  </table>
+  <h3>部分退款怎么算？</h3>
+  <p>用原实付减去累计成功退款金额，再按下单时的活动规则核对。指定商品活动还要确认符合条件的商品仍在订单中。</p>
+  <div class="branches" style="margin-top:14px">
+    <div class="green"><b>退 4 元，剩 11 元</b><p>仍高于门槛，保留资格。</p></div>
+    <div class="green"><b>退 5 元，剩 10 元</b><p>刚好满 10 元，保留资格。</p></div>
+    <div class="red"><b>退 6 元，剩 9 元</b><p>低于门槛，撤销未用机会或取消待发奖品。已发奖品进入核查。</p></div>
+  </div>
+  <aside class="note"><strong>跨场次示例。</strong>10:29 抽中第一场的最后一份奖品，11:00 第二场开始，11:05 才完成订单。用户仍领第一场的奖。若改为退款，只释放第一场的库存，第二场可抽数量不增加。</aside>
+</section>
+<section id="rewards">
+  <div class="head"><span>奖品处理</span><h2>退款时，先确认奖品是否已到账</h2></div>
+  <p class="intro">发奖前全额退款或退款后不再达标，统一取消待发奖品。已到账的奖品按实际使用情况处理。建议第一期由客服核查已发奖的售后订单，后续再自动处理可追回的奖品。</p>
+  <table><thead><tr><th>奖品</th><th>正常完成订单</th><th>发奖后发生退款的处理建议</th></tr></thead>
+    <tbody>
+      <tr><td>优惠券、券包</td><td>发到用户卡包</td><td>逐张查看使用状态。未使用的作废，已使用的交客服核查。</td></tr>
+      <tr><td>积分</td><td>计入可用积分，展示明细</td><td>核实原奖励及可扣余额。余额不足转人工，避免扣成负数或重复扣回。</td></tr>
+      <tr><td>实物</td><td>开放领取或安排发货</td><td>未发货先拦截，已发货或已领取由客服处理。</td></tr>
+      <tr><td>微信红包</td><td>到达约定发放时间后开放领取</td><td>先查实际领取结果。已领取的转人工核查，不能承诺一定追回。</td></tr>
+      <tr><td>谢谢参与</td><td>抽奖时直接展示结果</td><td>已抽次数继续计入当日或场次上限。</td></tr>
+    </tbody>
+  </table>
+  <aside class="note"><strong>发奖和退款同时发生怎么办？</strong>退款先开始，就暂停发奖。若奖品已在发放途中，先查清到账结果，再决定取消或转售后。结果尚未确认时，保留原奖品，避免重复发奖或多放库存。</aside>
+  <h3>用户在小程序会看到什么？</h3>
+  <div class="samples">
+    <div><b>中奖弹窗 · 待订单完成</b><p>恭喜抽中 5 元优惠券！订单完成后将自动发到卡包。你可以在「我的奖品」查看进度。</p></div>
+    <div><b>我的奖品 · 退款处理中</b><p>关联订单正在退款，奖品已为你保留。退款结果确认后，我们会更新奖品状态。</p></div>
+    <div><b>我的奖品 · 已失效</b><p>关联订单退款后已不满足活动条件，本次奖品已失效。已使用的抽奖次数不退回。</p></div>
+  </div>
+  <h3>建议在退款确认前提示具体影响</h3>
+  <div class="copy">这笔订单关联一张待发放的 5 元优惠券。退款成功后，若剩余实付金额不足 10 元，该券将失效，已使用的抽奖次数不退回。是否继续退款？</div>
+  <h3>客服查单需要看到什么？</h3>
+  <p>输入消费订单号，就能查到关联活动、赠送和使用时间、抽中的奖品、实际到账情况、退款进度与失效原因。涉及多场活动时，按活动分别展示。用户在同一手机号下切换微信和支付宝，仍能查到同一次抽奖。</p>
+</section>
+<section id="review">
+  <div class="head"><span>评审决策</span><h2>上线前需要确认的 6 个问题</h2></div>
+  <p class="intro">以下是建议口径。次数、时长和处理方式都可以在评审时调整。</p>
+  <table><thead><tr><th>需要决定</th><th>建议方案</th><th>对用户和运营的影响</th></tr></thead>
+    <tbody>
+      <tr><td>哪些活动启用？</td><td>新建活动可选择「订单完成后发奖」。正在进行的活动按原规则结束。</td><td>只影响通过下单获得的机会。使用免费、积分、分享或浏览机会时照常发奖。</td></tr>
+      <tr><td>什么算完成？</td><td>普通奖品按订单完成发放，含系统自动完成。高价值奖品优先要求取餐或送达凭证。</td><td>系统自动完成不代表一定取了餐。缺少凭证的高价值奖品应明确审核方式。</td></tr>
+      <tr><td>红包何时发？</td><td>建议完成后再等 <em>30 分钟</em>，发放前复核退款状态。</td><td>弹窗写明预计可领取时间。等待可以降低风险，已领取后的退款仍需核查。</td></tr>
+      <tr><td>如何限制反复退款？</td><td>同手机号同活动，建议 10 分钟内抽后退款 2 笔暂停 1 小时，当天累计 3 笔暂停至次日。</td><td>仅暂停新增下单抽奖资格，微信、支付宝合并计算。正常下单和退款照常办理。</td></tr>
+      <tr><td>门店缺货怎么处理？</td><td>门店责任退款不计入异常次数。已抽次数原则上不返，特殊情况由客服补偿。</td><td>区分用户主动退款和门店责任，明确申诉与补偿权限。</td></tr>
+      <tr><td>已发奖怎么处理？</td><td>第一期进入售后核查，客服按奖品状态处理并记录结果。</td><td>允许正常提交退款。明确客服处理时限，避免重复扣分、重复作废或重复补发。</td></tr>
+    </tbody>
+  </table>
+  <h3>建议分两期上线</h3>
+  <div class="rollout">
+    <div><h3>第一期 · 先管住发奖前退款</h3><p>绑定订单和抽奖机会，中奖留奖、完成发奖、退款暂停或取消。上线频率限制、客服查单和异常核对，先选一场新活动试运行。</p></div>
+    <div><h3>第二期 · 减少人工核查</h3><p>逐步支持未使用券自动作废、奖励积分按原记录扣回，补充异常用户查询、申诉和统计。已兑现的奖品保留人工处理入口。</p></div>
+  </div>
+  <h3>产品验收清单</h3>
+  <ul class="check">
+    <li>刚好实付 10 元可得一次机会。同一笔订单在同一活动重复通知也只送一次。</li>
+    <li>未抽就退款，只撤销本单机会。已抽后退款，无法靠重新下单突破抽奖上限。</li>
+    <li>先中奖再退款，奖品失效。退款失败后，符合条件的用户能正常拿到原奖品。</li>
+    <li>跨场次、切换小程序、反复刷新或重复通知，奖品和次数都只处理一次。</li>
+    <li>订单已完成却迟迟未到账的记录可查、可补发。已发奖后退款能在售后查到处理结果。</li>
+  </ul>
+  <aside class="note"><strong>试运行重点看三项。</strong>抽奖后退款的订单占比、符合条件却未按时到账的奖品数、正常用户被误限制的申诉数。按活动和门店对比，决定是否扩大范围。</aside>
+</section>
+<footer><span>下单抽奖防刷方案 · 产品评审稿</span><span>2026 年 12 月 14 日</span></footer>
+</main>
+<script>
+const cases = [
+  {label:'正常取餐',title:'抽中优惠券，取餐后到账',draw:'抽中 5 元优惠券，奖品先保留。',events:[['10:10','订单完成，系统确认没有退款，优惠券发到卡包。']],used:true,prize:'已到账',tone:'green',notice:'用户可以在卡包使用这张券。'},
+  {label:'中奖后退款',title:'先中奖，再申请全额退款',draw:'抽中 5 元优惠券，奖品先保留。',events:[['10:02','用户申请全额退款，暂停发奖。'],['10:03','退款成功，取消这张券，预留的奖品回到原场次。']],used:true,prize:'已失效',tone:'red',notice:'用户收到 15 元退款，未获得优惠券。已抽的 1 次仍计入上限。'},
+  {label:'没中奖就退款',title:'没中奖，退款后再下单还能抽几次？',draw:'抽到「谢谢参与」，本次机会已使用。',events:[['10:03','全额退款成功，保留已抽记录。']],used:true,prize:'未中奖',tone:'amber',notice:'重新下单并满足条件后能获得新机会，当天最多还可抽 2 次。反复退款可能触发限制。'},
+  {label:'没抽就退款',title:'下错单，抽奖机会还没用',draw:'用户还没有抽奖，发起全额退款，暂时冻结本次机会。',events:[['10:03','退款成功，撤销本单机会。']],used:false,prize:'尚未抽奖',tone:'green',notice:'当天 3 次抽奖上限都还在，重新下单满足条件后可以再获得机会。'},
+  {label:'退款失败',title:'退款失败，原来抽中的券还在吗？',draw:'抽中 5 元优惠券，奖品先保留。',events:[['10:02','用户发起退款，暂停发奖。'],['10:05','退款失败，订单继续制作，保留原中奖结果。'],['10:10','订单完成，原优惠券发到卡包。']],used:true,prize:'已到账',tone:'green',notice:'用户无需重新抽奖，同一张券只发一次。'},
+  {label:'到账后退款',title:'优惠券已到账，用户又申请售后',draw:'抽中 5 元优惠券，奖品先保留。',events:[['10:10','订单完成，优惠券已到账。'],['10:30','订单发生全额退款，客服核对优惠券是否已使用。']],used:true,prize:'售后核查',tone:'amber',notice:'未使用的券作废，已使用的券交客服核查。售后结果需留记录。'}
+];
+const get = selector => document.querySelector(selector);
+const tabs = get('.tabs');
+function showCase(item,index) {
+  [...tabs.children].forEach((button,i) => button.setAttribute('aria-pressed',String(i===index)));
+  get('#caseTitle').textContent=item.title;
+  const events=[['10:00','支付 15 元，获得 1 次下单抽奖机会。'],['10:01',item.draw],...item.events];
+  get('.timeline').replaceChildren(...events.map(([time,description])=>{
+    const li=document.createElement('li');
+    const clock=document.createElement('time');
+    clock.textContent=time;
+    li.append(clock,document.createTextNode(description));
+    return li;
+  }));
+  get('#chance').textContent='0 次';
+  get('#limit').textContent=item.used?'2 次':'3 次';
+  get('#prize').textContent=item.prize;
+  get('#notice').className='message '+item.tone;
+  get('#notice').textContent=item.notice;
+}
+cases.forEach((item,index)=>{
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=item.label;
+  button.addEventListener('click',()=>showCase(item,index));
+  tabs.append(button);
+  const row=get('.printCases tbody').insertRow();
+  row.insertCell().textContent=item.label;
+  row.insertCell().textContent=item.events.map(event=>event[1]).join('');
+  row.insertCell().textContent=item.notice;
+});
+showCase(cases[0],0);
+document.querySelectorAll('table').forEach(table=>{
+  const columns=[...table.querySelectorAll('th')];
+  table.querySelectorAll('tbody tr').forEach(row=>{
+    [...row.cells].forEach((cell,i)=>cell.dataset.label=columns[i].textContent);
+  });
+});
+</script>
+</body>
+</html>
