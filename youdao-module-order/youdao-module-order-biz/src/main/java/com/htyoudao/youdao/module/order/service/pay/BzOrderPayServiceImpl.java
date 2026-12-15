@@ -1564,7 +1564,8 @@ public class BzOrderPayServiceImpl extends ServiceImpl<BzOrderPayMapper, BzOrder
                 Map<String, List<ReceiptOption>> detailsByProduct = receiptDetails.stream()
                         .filter(row -> row.getCommodityGoodsid() != null)
                         .collect(Collectors.groupingBy(ReceiptOption::getCommodityGoodsid));
-                Map<Long, List<BzOrderProductSonDO>> children = sons.stream().filter(child -> child.getGoodsNum() > 0)
+                Map<Long, List<BzOrderProductSonDO>> children = sons.stream()
+                        .filter(child -> child.getParentGoodsId() != null && child.getGoodsNum() != null && child.getGoodsNum() > 0)
                         .collect(Collectors.groupingBy(BzOrderProductSonDO::getParentGoodsId));
                 //查询订单商品详情组装小票样式  区分打印机位置
                 for (PrinterTableVO printerTable : printerTableVOList) {
@@ -1627,14 +1628,15 @@ public class BzOrderPayServiceImpl extends ServiceImpl<BzOrderPayMapper, BzOrder
                                 activityGoods.add(bzOrderProductVO);
                             }
                         }
-                        orderProductList = generateActivity(orderProductList, detailsByProduct.keySet());
-                        for (BzOrderProductVO product : orderProductList) {
+                        List<ReceiptProducts.Line> lines = ReceiptProducts.group(orderProductList, children, detailsByProduct);
+                        for (ReceiptProducts.Line line : lines) {
+                            BzOrderProductVO product = line.product();
                             if (Objects.equals(product.getActivityType(), 11)) {
                                 product.setGoodsName("[满赠]" + product.getGoodsName());
                             }
                             MultiReceiptTemplate.ReceiptProduct receiptProduct = (MultiReceiptTemplate.ReceiptProduct) product;
-                            List<ReceiptOption> rows = detailsByProduct.getOrDefault(
-                                    String.valueOf(product.getOrderProductId()), Collections.emptyList());
+                            List<ReceiptOption> rows = line.printOptions(detailsByProduct.getOrDefault(
+                                    String.valueOf(product.getOrderProductId()), Collections.emptyList()));
                             if (Objects.equals(product.getIsSingle(), 1)) {
                                 List<ReceiptOption> singleRows = rows.stream()
                                         .filter(row -> row.getOrderProductSonId() == null).toList();
@@ -1651,7 +1653,7 @@ public class BzOrderPayServiceImpl extends ServiceImpl<BzOrderPayMapper, BzOrder
                                     if (spec != null && options.stream().anyMatch(MultiReceiptTemplate.ReceiptProduct::isFlavor)) {
                                         spec = spec.split("@", -1)[0];
                                     }
-                                    String title = "-" + child.getGoodsName() + parseSpecValues(spec) + "*" + child.getGoodsNum();
+                                    String title = "-" + child.getGoodsName() + parseSpecValues(spec) + "*" + line.perSet(child);
                                     receiptProduct.addDetail(title, null);
                                     receiptProduct.addOptions(options, Objects.equals(child.getGiftId(), 1) ? "  -" : "-");
                                 }
@@ -1668,7 +1670,9 @@ public class BzOrderPayServiceImpl extends ServiceImpl<BzOrderPayMapper, BzOrder
                             } else {
                                 finalPrinterType = 1;
                             }
-                            List<BzOrderProductVO> finalOrderProductList = orderProductList;
+                            // 模板会按门店配置对商品列表原地排序。
+                            List<BzOrderProductVO> finalOrderProductList = lines.stream()
+                                    .map(ReceiptProducts.Line::product).collect(Collectors.toCollection(ArrayList::new));
                             List<BzOrderProductVO> finalActivityGoods = activityGoods;
                             printerSettings.forEach(e -> {
                                 if (shouldStop != null && shouldStop.getAsBoolean()) {
@@ -1787,34 +1791,6 @@ public class BzOrderPayServiceImpl extends ServiceImpl<BzOrderPayMapper, BzOrder
         collect.removeIf(Objects::isNull);
         // 使用逗号拆分字符串，并将每个部分转换为 Long 类型
         return collect;
-    }
-
-    /**
-     * 优惠活动商品合并
-     */
-    private List<BzOrderProductVO> generateActivity(List<BzOrderProductVO> bzOrderProductList, Set<String> detailOwners) {
-        bzOrderProductList.sort(Comparator.comparingInt(BzOrderProductVO::getGoodsNum).reversed());
-        Map<Integer, List<BzOrderProductVO>> groups = new HashMap<>();
-        for (BzOrderProductVO product : bzOrderProductList) {
-            groups.computeIfAbsent(product.getSendIntegral(), key -> new ArrayList<>()).add(product);
-        }
-        List<BzOrderProductVO> result = new ArrayList<>();
-        for (List<BzOrderProductVO> group : groups.values()) {
-            BzOrderProductVO merged = null;
-            for (BzOrderProductVO product : group) {
-                // 属性和小料绑定订单商品行，合并后将无法区分同款商品的不同选择。
-                if (detailOwners.contains(String.valueOf(product.getOrderProductId()))) {
-                    result.add(product);
-                } else if (merged == null) {
-                    merged = product;
-                    result.add(merged);
-                } else {
-                    merged.setGoodsNum(merged.getGoodsNum() + product.getGoodsNum());
-                    merged.setGoodsShowPrice(merged.getMoneyAmount().multiply(BigDecimal.valueOf(merged.getGoodsNum())));
-                }
-            }
-        }
-        return result;
     }
 
     /**
