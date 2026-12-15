@@ -120,6 +120,41 @@ class ReceiptProductsTest {
         assertEquals(3, new ReceiptProducts.Line(meal(2, 2, false), 2).perSet(child("薯饼", 3)));
     }
 
+    @Test
+    void doesNotMergeAnIndivisibleLegacyChildWithARegularMeal() {
+        var products = List.of(meal(1, 2, false), meal(2, 1, true));
+        var children = Map.of(1L, List.of(child("薯饼", 3)), 2L, List.of(child("薯饼", 3)));
+        var lines = ReceiptProducts.group(products, children, Map.of());
+        assertEquals(2, lines.size());
+        assertEquals(2, lines.get(0).product().getGoodsNum());
+        assertEquals(3, lines.get(0).perSet(children.get(1L).get(0)));
+    }
+
+    @Test
+    void matchesOptionsByChildAndKeepsTheOriginalAddonQuantity() {
+        var first = child("炸鸡", 2);
+        var second = child("炸鸡", 4);
+        first.setGiftId(1);
+        second.setGiftId(1);
+        first.setOrderProductId(101L);
+        second.setOrderProductId(201L);
+        var children = Map.of(1L, List.of(first), 2L, List.of(second));
+        var left = topping("芝士", 2);
+        var right = topping("菠萝", 4);
+        left.setOrderProductSonId(101L);
+        right.setOrderProductSonId(201L);
+        var rows = Map.of("1", List.of(left), "2", List.of(right));
+        var products = List.of(meal(1, 1, false), meal(2, 2, true));
+        assertEquals(2, ReceiptProducts.group(products, children, rows).size());
+        right.setCondimentName("芝士");
+        var lines = ReceiptProducts.group(products, children, rows);
+        assertEquals(1, lines.size());
+        assertEquals(3, lines.get(0).product().getGoodsNum());
+        assertEquals(2, lines.get(0).perSet(first));
+        assertEquals(6, lines.get(0).printOptions(rows.get("1")).get(0).getTotalNumber());
+        assertEquals(2, left.getTotalNumber());
+    }
+
     private BzOrderProductVO meal(long id, int copies, boolean discounted) {
         var product = new BzOrderProductVO();
         product.setOrderProductId(id);

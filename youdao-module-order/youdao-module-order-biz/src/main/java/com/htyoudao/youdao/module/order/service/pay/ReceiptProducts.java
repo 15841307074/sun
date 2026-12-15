@@ -84,11 +84,17 @@ final class ReceiptProducts {
                 continue;
             }
             Long id = product.getOrderProductId();
+            List<BzOrderProductSonDO> childRows = children.getOrDefault(id, List.of());
+            // 历史子品总数无法均分时，保留原行，避免与正常套餐误合并。
+            if (childRows.stream().anyMatch(c -> c.getGoodsNum() % line.originalCopies() != 0)) {
+                result.add(line);
+                continue;
+            }
             List<ReceiptOption> rows = options.getOrDefault(String.valueOf(id), List.of());
             Map<Long, List<ReceiptOption>> byChild = rows.stream().filter(r -> r.getOrderProductSonId() != null)
                     .collect(Collectors.groupingBy(ReceiptOption::getOrderProductSonId));
             // 不依赖子表返回顺序，并保留同款子品重复出现的次数。
-            Map<Child, Long> items = children.getOrDefault(id, List.of()).stream()
+            Map<Child, Long> items = childRows.stream()
                     .collect(Collectors.groupingBy(c -> new Child(c.getGoodsId(), c.getCommodityId(),
                             c.getOriginalSkuId(), c.getGoodsName(), c.getSpecValues(), c.getGiftId(),
                             c.getGoodsShowPrice(), line.perSet(c),
