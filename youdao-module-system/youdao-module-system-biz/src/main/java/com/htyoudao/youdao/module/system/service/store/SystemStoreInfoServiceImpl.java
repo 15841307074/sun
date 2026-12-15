@@ -1205,7 +1205,11 @@ public class SystemStoreInfoServiceImpl implements SystemStoreInfoService {
                 .eq(ObjectUtil.isNotEmpty(orgId),SystemStoreInfoDO::getOrgId, orgId);
         queryWrapper.like(StringUtils.isNotEmpty(storeName), SystemStoreInfoDO::getStoreName, storeName)
                 .eq(SystemStoreInfoDO::getStoreSource, 0);
-        queryWrapper.eq(ObjectUtil.isNotEmpty(storeStatus),SystemStoreInfoDO::getStoreStatus, storeStatus);
+        if (ObjectUtil.isNotEmpty(storeStatus)) {
+            queryWrapper.eq(SystemStoreInfoDO::getStoreStatus, storeStatus);
+        } else {
+            queryWrapper.in(SystemStoreInfoDO::getStoreStatus, 0, 2);
+        }
         //queryWrapper.in(SystemStoreInfoDO::getStoreId, storeIds);
         return systemStoreInfoMapper.selectList(queryWrapper);
     }
@@ -1222,7 +1226,7 @@ public class SystemStoreInfoServiceImpl implements SystemStoreInfoService {
 
     @Override
     public List<OrgStoreNum> getNodeStoreNum(Collection<Long> unionIds) {
-        return systemStoreInfoMapper.getNodeStoreNum(unionIds);
+        return systemStoreInfoMapper.getNodeStoreNum(unionIds, false);
     }
 
     @Override

@@ -23,6 +23,9 @@
         from system_store_info
         where deleted = b'0'
         and store_source = 0
+        <if test="excludeClosed">
+            and store_status in (0, 2)
+        </if>
         and org_id in
         <foreach collection="unionIds" item="unionId" open="(" separator="," close=")">
             #{unionId}

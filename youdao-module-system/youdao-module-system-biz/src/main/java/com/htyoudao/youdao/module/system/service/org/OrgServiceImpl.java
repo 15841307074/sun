@@ -215,8 +215,8 @@ public class OrgServiceImpl implements OrgService {
                             ConcurrentHashMap::new
                     ));
         }
-        // 组织节点店数
-        List<OrgStoreNum> storeNumList = systemStoreInfoService.getNodeStoreNum(collect);
+        // 左侧组织树与右侧默认门店列表使用相同的状态范围。
+        List<OrgStoreNum> storeNumList = systemStoreInfoMapper.getNodeStoreNum(collect, true);
         if (CollectionUtil.isNotEmpty(storeNumList)) {
             storeNumMap = storeNumList.parallelStream()
                     .collect(Collectors.toMap(

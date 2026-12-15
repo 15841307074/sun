@@ -63,7 +63,8 @@ public interface SystemStoreInfoMapper extends BaseMapperX<SystemStoreInfoDO> {
      * @param unionIds orgIds
      * @return List
      */
-    List<OrgStoreNum> getNodeStoreNum(@Param("unionIds") Collection<Long> unionIds);
+    List<OrgStoreNum> getNodeStoreNum(@Param("unionIds") Collection<Long> unionIds,
+                                     @Param("excludeClosed") boolean excludeClosed);
 
     @DataPermission(enable = false)
     IPage<StoreResVO> selectPageList(Page<StoreResVO> page, @Param("record") StorePageReqVO reqVO,
