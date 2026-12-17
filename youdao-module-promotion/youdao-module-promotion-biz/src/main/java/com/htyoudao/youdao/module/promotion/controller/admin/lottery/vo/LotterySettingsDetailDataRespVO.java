@@ -282,7 +282,7 @@ public class LotterySettingsDetailDataRespVO{
     @Schema(description = "选择人群返回集合")
     private List<ActivitySeckillCrowdRespVO>  activitySeckillCrowdRespVOList = new ArrayList<>();
 
-    @Schema(description = "1 全部商品  2可选商品")
+    @Schema(description = "1 全部商品 2 指定商品 3 不可用商品")
     private Integer activityProduct;
 
     @Schema(description = "适用商品", requiredMode = Schema.RequiredMode.REQUIRED)

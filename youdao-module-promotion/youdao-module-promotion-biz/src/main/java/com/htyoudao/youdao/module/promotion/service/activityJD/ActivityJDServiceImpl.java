@@ -1,5 +1,6 @@
 package com.htyoudao.youdao.module.promotion.service.activityJD;
 
+import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
 import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.util.ObjectUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -133,6 +134,7 @@ public class ActivityJDServiceImpl implements ActivityJDService{
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void createActivityJD(ActivityJDReqSaveVO saveVO) {
+        validateExcludedProducts(saveVO);
         //新建活动主表
         ActivityDO activityDO = getActivityDO(saveVO);
         Long activityId = activityService.createActivity(activityDO);
@@ -322,6 +324,7 @@ public class ActivityJDServiceImpl implements ActivityJDService{
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void updateActivityJD(ActivityJDReqSaveVO activityJDReqSaveVO) {
+        validateExcludedProducts(activityJDReqSaveVO);
 
         //获取修改前集点活动信息
         ActivityJDFullRespVO activityJDFullRespVO = activityJDService.selectFullInfo(activityJDReqSaveVO.getId());
@@ -405,15 +408,25 @@ public class ActivityJDServiceImpl implements ActivityJDService{
         activityJDCacheService.cacheActivity(activityJDFullRespVOAfter, RedisKeyConstants.JD_ACTIVITY);
     }
 
+    /** 校验集点活动不可用商品清单。 */
+    private void validateExcludedProducts(ActivityJDReqSaveVO reqVO) {
+        if (OrderProductScopeEnum.EXCLUDED.getCode().equals(reqVO.getCollectPointsCommodityType())) {
+            List<ActivityJDCommoditySaveReqVO> products = reqVO.getActivityJDCommoditySaveReqVOList();
+            OrderProductScopeEnum.validateExcluded(null, reqVO.getCollectPointsCommodityType(),
+                    products == null ? null : products.stream().map(p -> p == null ? null : p.getCommodityId()).toList());
+        }
+    }
+
+    /** 切换集点商品范围时同步替换关联商品。 */
     private void updateActivityJDCommodityDO(ActivityJDReqSaveVO activityJDReqSaveVO, ActivityJDFullRespVO activityJDFullRespVO) {
-        //集点商品范围 （1全部商品，2部分商品）
+        // 指定和不可用两种范围都要更新关联商品。
         Integer collectPointsCommodityType = activityJDReqSaveVO.getCollectPointsCommodityType();
         if (collectPointsCommodityType != null) {
             if (collectPointsCommodityType == 1) {
                 //删除集点活动商品
                 activityJDCommodityService.deleteByActivityId(activityJDReqSaveVO.getId());
             }
-            if (collectPointsCommodityType == 2) {
+            if (OrderProductScopeEnum.needsProducts(collectPointsCommodityType)) {
                 //删除集点活动商品
                 activityJDCommodityService.deleteByActivityId(activityJDReqSaveVO.getId());
                 //新增部分商品数据

@@ -114,7 +114,7 @@ public class ActivityJkDO extends BusinessBaseDO {
 
 
     /**
-     * 下单商品（1 全部商品 2 指定商品）
+     * 下单商品（1 全部商品 2 指定商品 3 不可用商品）
      */
     private Integer placeOrderProduct;
 

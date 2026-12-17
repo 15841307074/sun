@@ -1,5 +1,6 @@
 package com.htyoudao.youdao.module.promotion.api.activityjk.DTO;
 
+import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
@@ -29,9 +30,19 @@ public class ActivityJkOrderReqDTO implements java.io.Serializable{
     @Schema(description = "下单商品ID集合")
     private List<Long> commodityIds;
 
+    @Schema(description = "实际购买商品ID，不含赠品，供不可用商品判断")
+    private List<Long> purchasedCommodityIds;
+
     @Schema(description = "下单品类型 1单品， 2套餐， 3混合")
     private Integer orderProductType;
 
     @Schema(description = "下单实付金额")
     private BigDecimal paymentAmount;
+
+    /** 老版本订单未传实购列表时沿用原商品集合。 */
+    public boolean matchesProducts(Integer scope, List<Long> configuredIds) {
+        List<Long> ids = OrderProductScopeEnum.EXCLUDED.getCode().equals(scope) && purchasedCommodityIds != null
+                ? purchasedCommodityIds : commodityIds;
+        return OrderProductScopeEnum.matches(scope, configuredIds, ids);
+    }
 }

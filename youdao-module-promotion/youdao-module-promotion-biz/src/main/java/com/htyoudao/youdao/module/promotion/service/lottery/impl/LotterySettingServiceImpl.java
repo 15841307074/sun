@@ -1,5 +1,6 @@
 package com.htyoudao.youdao.module.promotion.service.lottery.impl;
 
+import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
 import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.util.ObjectUtil;
 import com.baomidou.dynamic.datasource.annotation.DSTransactional;
@@ -614,6 +615,8 @@ public class LotterySettingServiceImpl implements LotterySettingService {
     @Transactional
     @LogRecord(type = SYSTEM_LOTTERY_SETTING_TYPE, subType = SYSTEM_LOTTERY_SETTING_ADD_TYPE, bizNo = "1", success = SYSTEM_LOTTERY_SETTING_ADD_SUCCESS)
     public CommonResult<Integer> saveLottery(LotterySettingsAddReqVO lotterySettingsAddVO) {
+        OrderProductScopeEnum.validateExcluded(lotterySettingsAddVO.getPlaceOrderType(),
+                lotterySettingsAddVO.getActivityProduct(), lotterySettingsAddVO.getCommodityIds());
         validateLotteryRewardTypes(lotterySettingsAddVO.getPrizes());
         if(ObjectUtil.isNotEmpty(lotterySettingsAddVO.getTimeRangeList())){
             boolean b = validateTimeRanges(lotterySettingsAddVO.getTimeRangeList());
@@ -1162,6 +1165,8 @@ public class LotterySettingServiceImpl implements LotterySettingService {
     @Transactional(rollbackFor = Exception.class)
     @LogRecord(type = SYSTEM_LOTTERY_LOG_TYPE, subType = SYSTEM_LOTTERY_LOG_UPDATE_TYPE, bizNo = "{{#lotterySettingsVO.id}}", success = SYSTEM_LOTTERY_LOG_UPDATE_TYPE_SUCCESS)
     public CommonResult<Integer> updateLotteryData(LotterySettingsUpdateReqVO lotterySettingsUpdateReqVO) {
+        OrderProductScopeEnum.validateExcluded(lotterySettingsUpdateReqVO.getPlaceOrderType(),
+                lotterySettingsUpdateReqVO.getActivityProduct(), lotterySettingsUpdateReqVO.getCommodityIds());
         validateLotteryRewardTypes(lotterySettingsUpdateReqVO.getPrizes());
         LotterySettingsDO existingSettings = lotterySettingsMapper.selectOne(new LambdaQueryWrapper<LotterySettingsDO>()
                 .eq(LotterySettingsDO::getActivityId, lotterySettingsUpdateReqVO.getActivityId()));
@@ -2156,7 +2161,7 @@ public class LotterySettingServiceImpl implements LotterySettingService {
             LotterySettingsDO lotterySettings = lotterySettingsMapper.selectOne(lotterySettingsDOLambdaQueryWrapper);
             if (lotterySettings != null) {
 
-                if (lotterySettings.getActivityProduct().equals(2)) {
+                if (OrderProductScopeEnum.needsProducts(lotterySettings.getActivityProduct())) {
                     detailDataRespVO.setCommodityDTOList(activityLotteryCommodityService.listByActivityId(activityId));
                 } else {
                     detailDataRespVO.setCommodityDTOList(new ArrayList<>());

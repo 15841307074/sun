@@ -1,5 +1,6 @@
 package com.htyoudao.youdao.module.promotion.service.activityJk;
 
+import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
 import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.util.ObjectUtil;
 import com.baomidou.dynamic.datasource.annotation.DS;
@@ -188,6 +189,8 @@ public class ActivityJkServiceImpl extends ServiceImpl<ActivityJkMapper, Activit
     @Override
     @Transactional
     public CommonResult<Integer> createActivityJk(ActivityJkSaveOrUpdateReqVO saveOrUpdateReqVO) {
+        OrderProductScopeEnum.validateExcluded(saveOrUpdateReqVO.getPlaceOrderType(),
+                saveOrUpdateReqVO.getPlaceOrderProduct(), saveOrUpdateReqVO.getCommodityIds());
 
         verificationData(saveOrUpdateReqVO.getCardReqVOList());
         // 新增主表
@@ -269,6 +272,8 @@ public class ActivityJkServiceImpl extends ServiceImpl<ActivityJkMapper, Activit
     @Override
     @Transactional
     public CommonResult<Integer> updateActivityJk(ActivityJkSaveOrUpdateReqVO saveOrUpdateReqVO) {
+        OrderProductScopeEnum.validateExcluded(saveOrUpdateReqVO.getPlaceOrderType(),
+                saveOrUpdateReqVO.getPlaceOrderProduct(), saveOrUpdateReqVO.getCommodityIds());
         verificationData(saveOrUpdateReqVO.getCardReqVOList());
         Long activityId = saveOrUpdateReqVO.getActivityId();
         ActivityDO activityDO = activityService.selectById(activityId);
@@ -641,6 +646,8 @@ public class ActivityJkServiceImpl extends ServiceImpl<ActivityJkMapper, Activit
 
     @Override
     public CommonResult<Integer> copyActivityJk(ActivityJkSaveOrUpdateReqVO saveOrUpdateReqVO) {
+        OrderProductScopeEnum.validateExcluded(saveOrUpdateReqVO.getPlaceOrderType(),
+                saveOrUpdateReqVO.getPlaceOrderProduct(), saveOrUpdateReqVO.getCommodityIds());
         verificationData(saveOrUpdateReqVO.getCardReqVOList());
         // 新增主表
         ActivityDO activityDO = new ActivityDO();
@@ -1958,7 +1965,7 @@ public class ActivityJkServiceImpl extends ServiceImpl<ActivityJkMapper, Activit
 
 
 
-            if (activityJkDO.getPlaceOrderProduct().equals(2)) {
+            if (OrderProductScopeEnum.needsProducts(activityJkDO.getPlaceOrderProduct())) {
                 LambdaQueryWrapper<ActivityJkCommodityDO> wrapper = new LambdaQueryWrapper<>();
                 wrapper.eq(ActivityJkCommodityDO::getActivityId, stateReqVO.getId());
                 List<ActivityJkCommodityDO> commodityDOS = activityJkCommodityService.list(wrapper);
@@ -2027,7 +2034,7 @@ public class ActivityJkServiceImpl extends ServiceImpl<ActivityJkMapper, Activit
                 }
 
                 // 处理指定商品
-                if (activityJkDO.getPlaceOrderProduct() == 2) {
+                if (OrderProductScopeEnum.needsProducts(activityJkDO.getPlaceOrderProduct())) {
                     List<CommodityDTO> activityProductDTOS = activityJkCommodityService.listByActivityId(activityDO.getId());
                     if (CollectionUtil.isNotEmpty(activityProductDTOS)) {
                         List<Long> commodityIds = activityProductDTOS.stream()

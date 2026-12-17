@@ -301,7 +301,7 @@ public class LotterySettingsAddReqVO {
      */
     private Integer isEnabled = 0;
 
-    @Schema(description = "1 全部商品  2可选商品")
+    @Schema(description = "1 全部商品 2 指定商品 3 不可用商品")
     private Integer activityProduct;
 
     @Schema(description = "商品ID集合")

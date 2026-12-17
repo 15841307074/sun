@@ -1,5 +1,6 @@
 package com.htyoudao.youdao.module.order.service.order;
 
+import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.bean.BeanUtil;
@@ -325,7 +326,17 @@ public class BzOrderServiceImpl extends ServiceImpl<BzOrderMapper, BzOrderDO> im
 
                         //判断是否命中商品
                         boolean commodityPresent = false;
-                        if (activity.getCollectPointsCommodityType() == 1) {
+                        if (OrderProductScopeEnum.EXCLUDED.getCode().equals(activity.getCollectPointsCommodityType())) {
+                            // 仅用非赠品判断，任一实购商品不在排除清单即可集点。
+                            List<Long> purchasedIds = productDOList.stream()
+                                    .filter(product -> !OrderConstants.YES.equals(product.getIsGift()))
+                                    .map(BzOrderProductDO::getCommodityId).toList();
+                            List<Long> excludedIds = Optional.ofNullable(activity.getActivityJDCommodityRespList())
+                                    .orElse(List.of()).stream().filter(Objects::nonNull)
+                                    .map(item -> item.getCommodityId()).toList();
+                            commodityPresent = OrderProductScopeEnum.matches(activity.getCollectPointsCommodityType(),
+                                    excludedIds, purchasedIds);
+                        } else if (activity.getCollectPointsCommodityType() == 1) {
                             commodityPresent = true;
                         } else {
                             commodityPresent = activity.getActivityJDCommodityRespList().stream()

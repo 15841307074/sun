@@ -133,7 +133,7 @@ public class ActivityAnswerDO extends BusinessBaseDO {
     @Schema(description = "参与品类 1全部 2仅单品 3仅套餐")
     private Integer categoryType;
 
-    @Schema(description = "下单商品 1全部商品 2指定商品")
+    @Schema(description = "下单商品 1全部商品 2指定商品 3不可用商品")
     private Integer placeOrderProduct;
 
     @Schema(description = "支付门槛 0不限制 1限制")

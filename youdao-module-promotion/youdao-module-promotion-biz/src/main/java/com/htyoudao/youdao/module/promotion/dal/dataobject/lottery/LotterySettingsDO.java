@@ -81,7 +81,7 @@ public class LotterySettingsDO extends BusinessBaseDO {
     private Integer lotteryLimit;
 
 
-    @Schema(description = "1 全部商品  2可选商品")
+    @Schema(description = "1 全部商品 2 指定商品 3 不可用商品")
     private Integer activityProduct;
 
     /** 抽奖积分价格 */

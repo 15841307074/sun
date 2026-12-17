@@ -1,5 +1,6 @@
 package com.htyoudao.youdao.module.promotion.service.activityAnswerApp;
 
+import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -530,7 +531,7 @@ public class ActivityAnswerAppServiceImpl implements ActivityAnswerAppService {
 
         Map<Long, List<Long>> activityStoreMap = buildActivityStoreMap(activityList);
         Set<Long> commodityActivityIds = answerList.stream()
-                .filter(item -> Objects.equals(item.getPlaceOrderType(), 2) && Objects.equals(item.getPlaceOrderProduct(), 2))
+                .filter(item -> OrderProductScopeEnum.needsProducts(item.getPlaceOrderType(), item.getPlaceOrderProduct()))
                 .map(ActivityAnswerDO::getActivityId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
@@ -2628,14 +2629,8 @@ public class ActivityAnswerAppServiceImpl implements ActivityAnswerAppService {
         if (categoryRestricted && !isCategoryMatched(answer.getCategoryType(), reqDTO.getOrderProductType())) {
             return false;
         }
-        if (!categoryRestricted && Objects.equals(answer.getPlaceOrderProduct(), 2)) {
-            if (CollectionUtils.isEmpty(configuredCommodityIds) || CollectionUtils.isEmpty(reqDTO.getCommodityIds())) {
-                return false;
-            }
-            boolean matched = reqDTO.getCommodityIds().stream().anyMatch(configuredCommodityIds::contains);
-            if (!matched) {
-                return false;
-            }
+        if (!categoryRestricted && !reqDTO.matchesProducts(answer.getPlaceOrderProduct(), configuredCommodityIds)) {
+            return false;
         }
         if (Objects.equals(answer.getPaymentType(), 1)) {
             BigDecimal paymentAmount = reqDTO.getPaymentAmount();

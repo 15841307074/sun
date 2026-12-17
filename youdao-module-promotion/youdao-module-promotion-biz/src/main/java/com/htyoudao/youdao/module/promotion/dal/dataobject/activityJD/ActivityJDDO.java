@@ -50,6 +50,7 @@ public class ActivityJDDO extends BusinessBaseDO {
 
     private Integer collectPointsThreshold;
 
+    /** 集点商品范围 1全部商品 2指定商品 3不可用商品 */
     private Integer collectPointsCommodityType;
 
     private Integer validityPeriod;

@@ -1,5 +1,6 @@
 package com.htyoudao.youdao.module.promotion.api.activityjk;
 
+import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
 import com.baomidou.dynamic.datasource.annotation.DS;
 import com.htyoudao.youdao.framework.context.BusinessContextHolder;
 import com.htyoudao.youdao.framework.mybatis.core.query.LambdaQueryWrapperX;
@@ -166,10 +167,10 @@ public class ActivityJkApiImpl implements ActivityJkApi {
                 .map(ActivityDO::getId)
                 .collect(Collectors.toSet());
 
-        // 只对“指定商品”的候选活动批量查关联商品，避免循环查库。
+        // 只对需要商品清单的候选活动批量查关联商品，避免循环查库。
         Set<Long> specifiedCommodityActivityIds = activityJkList.stream()
                 .filter(item -> item.getActivityId() != null && candidateActivityIds.contains(item.getActivityId()))
-                .filter(item -> Objects.equals(item.getPlaceOrderProduct(), 2))
+                .filter(item -> OrderProductScopeEnum.needsProducts(item.getPlaceOrderProduct()))
                 .map(ActivityJkDO::getActivityId)
                 .collect(Collectors.toSet());
         Map<Long, List<Long>> commodityMap = buildCommodityMap(specifiedCommodityActivityIds);
@@ -213,7 +214,7 @@ public class ActivityJkApiImpl implements ActivityJkApi {
     /**
      * 校验订单是否满足活动配置：
      * 1. 下单类型匹配
-     * 2. 指定商品配置匹配
+     * 2. 下单商品范围匹配
      * 3. 支付门槛匹配
      */
     private boolean isOrderMatched(ActivityJkDO activityJkDO, List<Long> configuredCommodityIds, ActivityJkOrderReqDTO reqDTO) {
@@ -224,14 +225,8 @@ public class ActivityJkApiImpl implements ActivityJkApi {
         if (categoryRestricted && !isCategoryMatched(activityJkDO.getCategoryType(), reqDTO.getOrderProductType())) {
             return false;
         }
-        if (!categoryRestricted && Objects.equals(activityJkDO.getPlaceOrderProduct(), 2)) {
-            if (configuredCommodityIds.isEmpty() || reqDTO.getCommodityIds() == null || reqDTO.getCommodityIds().isEmpty()) {
-                return false;
-            }
-            boolean matched = reqDTO.getCommodityIds().stream().anyMatch(configuredCommodityIds::contains);
-            if (!matched) {
-                return false;
-            }
+        if (!categoryRestricted && !reqDTO.matchesProducts(activityJkDO.getPlaceOrderProduct(), configuredCommodityIds)) {
+            return false;
         }
         if (Objects.equals(activityJkDO.getPaymentThreshold(), 1)) {
             BigDecimal paymentAmount = reqDTO.getPaymentAmount();

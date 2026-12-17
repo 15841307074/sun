@@ -1,5 +1,6 @@
 package com.htyoudao.youdao.module.promotion.service.lottery.impl;
 
+import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
 import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.util.ObjectUtil;
 import com.alibaba.fastjson2.JSON;
@@ -3161,7 +3162,7 @@ public class LotteryMobileServiceImpl implements LotteryMobileService {
                 .collect(Collectors.groupingBy(ActivityStoreDO::getActivityId,
                         Collectors.mapping(ActivityStoreDO::getStoreId, Collectors.toList())));
         List<Long> commodityActivityIds = settingsList.stream()
-                .filter(item -> Objects.equals(item.getPlaceOrderType(), 2) && Objects.equals(item.getActivityProduct(), 2))
+                .filter(item -> OrderProductScopeEnum.needsProducts(item.getPlaceOrderType(), item.getActivityProduct()))
                 .map(LotterySettingsDO::getActivityId)
                 .filter(Objects::nonNull)
                 .toList();
@@ -3466,6 +3467,7 @@ public class LotteryMobileServiceImpl implements LotteryMobileService {
         }
     }
 
+    /** 校验抽奖下单任务的品类、商品范围和实付门槛。 */
     private boolean isLotteryOrderMatched(LotterySettingsDO settingsDO, List<Long> configuredCommodityIds, ActivityJkOrderReqDTO reqDTO) {
         if (settingsDO == null || reqDTO == null || !Objects.equals(settingsDO.getOrderStatus(), 1)) {
             return false;
@@ -3474,14 +3476,9 @@ public class LotteryMobileServiceImpl implements LotteryMobileService {
                 && !isLotteryCategoryMatched(settingsDO.getCategoryType(), reqDTO.getOrderProductType())) {
             return false;
         }
-        if (Objects.equals(settingsDO.getPlaceOrderType(), 2) && Objects.equals(settingsDO.getActivityProduct(), 2)) {
-            if (configuredCommodityIds.isEmpty() || reqDTO.getCommodityIds() == null || reqDTO.getCommodityIds().isEmpty()) {
-                return false;
-            }
-            boolean matched = reqDTO.getCommodityIds().stream().anyMatch(configuredCommodityIds::contains);
-            if (!matched) {
-                return false;
-            }
+        if (OrderProductScopeEnum.needsProducts(settingsDO.getPlaceOrderType(), settingsDO.getActivityProduct())
+                && !reqDTO.matchesProducts(settingsDO.getActivityProduct(), configuredCommodityIds)) {
+            return false;
         }
         if (Objects.equals(settingsDO.getPaymentType(), 1)) {
             if (reqDTO.getPaymentAmount() == null || settingsDO.getPaymentCount() == null
@@ -3545,6 +3542,13 @@ public class LotteryMobileServiceImpl implements LotteryMobileService {
 
     @Override
     public Map<Long, List<Long>> getLotteryList(Long storeId, Long memberId) {
+        // 旧调用方未提供订单明细，不能把不可用商品活动当成全部可用。
+        return getOrderLotteryList(storeId, memberId, Collections.emptyList());
+    }
+
+    /** 旧版下单抽奖先判断不可用商品，避免订单服务将排除清单当成指定商品。 */
+    @Override
+    public Map<Long, List<Long>> getOrderLotteryList(Long storeId, Long memberId, List<Long> purchasedCommodityIds) {
         // 1. 查询符合条件的活动设置列表
         List<LotterySettingsDO> activityList = lotterySettingsMapper.selectList(
                 new LambdaQueryWrapperX<LotterySettingsDO>()
@@ -3643,9 +3647,9 @@ public class LotteryMobileServiceImpl implements LotteryMobileService {
             return new HashMap<>(0);
         }
 
-        // 2. 提取需要查询商品的活动ID（仅ActivityProduct=2的活动）
+        // 2. 提取需要查询商品的活动ID（指定商品或不可用商品）
         List<Long> activityIdsNeedCommodity = filteredActivities.stream()
-                .filter(activity -> 2 == activity.getActivityProduct()) // 筛选需要关联商品的活动
+                .filter(activity -> OrderProductScopeEnum.needsProducts(activity.getActivityProduct())) // 筛选需要关联商品的活动
                 .map(LotterySettingsDO::getActivityId)
                 .filter(Objects::nonNull) // 过滤空ID
                 .collect(Collectors.toList());
@@ -3676,9 +3680,15 @@ public class LotteryMobileServiceImpl implements LotteryMobileService {
         // 5. 填充所有活动的映射关系
         return filteredActivities.stream()
                 .filter(activity -> activity.getId() != null) // 过滤活动ID为空的记录
+                .filter(activity -> !OrderProductScopeEnum.EXCLUDED.getCode().equals(activity.getActivityProduct())
+                        || OrderProductScopeEnum.matches(activity.getActivityProduct(),
+                                activityCommodityMap.get(activity.getActivityId()), purchasedCommodityIds))
                 .collect(Collectors.toMap(
                         LotterySettingsDO::getId, // 键：业务活动ID
-                        activity -> activityCommodityMap.getOrDefault(activity.getActivityId(), new ArrayList<>()), // 值：商品列表（默认空列表）
+                        // 不可用商品已在上面校验，返回空列表表示本单已满足商品条件。
+                        activity -> OrderProductScopeEnum.EXCLUDED.getCode().equals(activity.getActivityProduct())
+                                ? Collections.<Long>emptyList()
+                                : activityCommodityMap.getOrDefault(activity.getActivityId(), new ArrayList<>()),
                         (existing, replacement) -> {
                             log.warn("发现重复的活动ID: {}", existing);
                             return existing; // 处理重复活动ID（保留第一个）
@@ -3969,7 +3979,7 @@ public class LotteryMobileServiceImpl implements LotteryMobileService {
             }
 
             // 处理指定商品
-            if (lotterySettings.getActivityProduct() == 2) {
+            if (OrderProductScopeEnum.needsProducts(lotterySettings.getActivityProduct())) {
                 List<CommodityDTO> activityProductDTOS = activityLotteryCommodityService.listByActivityId(activityDO.getId());
                 if (CollectionUtil.isNotEmpty(activityProductDTOS)) {
                     List<Long> commodityIds = activityProductDTOS.stream()

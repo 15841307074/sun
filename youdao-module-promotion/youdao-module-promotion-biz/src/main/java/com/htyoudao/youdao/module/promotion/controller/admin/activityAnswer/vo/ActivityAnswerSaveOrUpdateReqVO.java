@@ -151,7 +151,7 @@ public class ActivityAnswerSaveOrUpdateReqVO {
     private Integer categoryType;
 
 
-    @Schema(description = "下单商品范围 1全部商品 2指定商品")
+    @Schema(description = "下单商品范围 1全部商品 2指定商品 3不可用商品")
     private Integer placeOrderProduct;
 
     @Schema(description = "商品ID集合")

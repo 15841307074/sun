@@ -58,6 +58,9 @@ public interface LotteryMobileService   {
 
     public Integer  getRedis(int type,Long memberId,Long lotteryId);
     Map<Long, List<Long>> getLotteryList(Long storeId, Long memberId);
+
+    /** 按实购商品过滤旧版下单抽奖活动，保留原接口供旧调用方使用。 */
+    Map<Long, List<Long>> getOrderLotteryList(Long storeId, Long memberId, List<Long> purchasedCommodityIds);
     List<LotteryTaskVO> getTaskList(LotteryTaskReqVO reqVO);
     Boolean shareCheck(LotteryTaskReqVO reqVO);
     Boolean shareTask(LotteryTaskReqVO reqVO);

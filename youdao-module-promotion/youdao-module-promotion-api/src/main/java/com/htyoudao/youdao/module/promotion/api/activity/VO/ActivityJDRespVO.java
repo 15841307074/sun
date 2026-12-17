@@ -75,7 +75,7 @@ public class ActivityJDRespVO {
     /**
      * 集点商品范围
      */
-    @Schema(description = "集点商品范围 （1全部商品，2部分商品）")
+    @Schema(description = "集点商品范围 （1全部商品，2指定商品，3不可用商品）")
     private Integer collectPointsCommodityType;
 
     @Schema(description = "部分商品")

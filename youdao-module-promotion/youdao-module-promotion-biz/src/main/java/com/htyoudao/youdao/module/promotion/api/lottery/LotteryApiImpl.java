@@ -29,4 +29,10 @@ public class LotteryApiImpl implements LotteryApi {
     public Map<Long,List<Long>> getLotteryList( Long storeId ,Long memberId) {
         return lotteryMobileService.getLotteryList(storeId ,  memberId);
     }
+
+    /** 根据实购商品查询可参与的下单抽奖活动。 */
+    @Override
+    public Map<Long, List<Long>> getOrderLotteryList(Long storeId, Long memberId, List<Long> purchasedCommodityIds) {
+        return lotteryMobileService.getOrderLotteryList(storeId, memberId, purchasedCommodityIds);
+    }
 }

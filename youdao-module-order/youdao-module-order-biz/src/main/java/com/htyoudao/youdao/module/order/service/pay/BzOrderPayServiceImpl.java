@@ -1121,6 +1121,7 @@ public class BzOrderPayServiceImpl extends ServiceImpl<BzOrderPayMapper, BzOrder
                                 .setCommodityIds(
                                         productDOList.stream().map(BzOrderProductDO::getCommodityId).collect(Collectors.toList())
                                 )
+                                .setPurchasedCommodityIds(purchasedCommodityIds(productDOList))
                                 .setOrderProductType(productTypeSet.size() == 1 ? productTypeSet.iterator().next() : 3)
                                 .setPaymentAmount(bzOrderDO.getPayAmount())
                                 .setOrderSn(bzOrderDO.getOrderSn());
@@ -1158,7 +1159,8 @@ public class BzOrderPayServiceImpl extends ServiceImpl<BzOrderPayMapper, BzOrder
                             this.lotteryHandleOrder(
                                     bzOrderDO.getMemberId(),
                                     bzOrderDO.getStoreId(),
-                                    detail.getProductDOList().stream().map(BzOrderProductDO::getCommodityId).toList()
+                                    detail.getProductDOList().stream().map(BzOrderProductDO::getCommodityId).toList(),
+                                    purchasedCommodityIds(detail.getProductDOList())
                             );
                         }
                     } catch (Exception e) {
@@ -1220,7 +1222,21 @@ public class BzOrderPayServiceImpl extends ServiceImpl<BzOrderPayMapper, BzOrder
      * @param commodityIds
      */
     public void lotteryHandleOrder(Long memberId, Long storeId, List<Long> commodityIds) {
-        Map<Long, List<Long>> lotteryMap = lotteryApi.getLotteryList(storeId, memberId);
+        lotteryHandleOrder(memberId, storeId, commodityIds, commodityIds);
+    }
+
+    /** 赠品不能单独使不可用商品订单达标。 */
+    private List<Long> purchasedCommodityIds(List<BzOrderProductDO> products) {
+        return products.stream()
+                .filter(product -> !OrderConstants.YES.equals(product.getIsGift()))
+                .map(BzOrderProductDO::getCommodityId)
+                .filter(Objects::nonNull)
+                .distinct().toList();
+    }
+
+    /** 原有商品范围仍按完整列表判断，不可用商品仅按实购列表判断。 */
+    private void lotteryHandleOrder(Long memberId, Long storeId, List<Long> commodityIds, List<Long> purchasedIds) {
+        Map<Long, List<Long>> lotteryMap = lotteryApi.getOrderLotteryList(storeId, memberId, purchasedIds);
         log.info("==> 【notify】获取抽奖活动信息 {}", lotteryMap);
 
         if (lotteryMap == null || lotteryMap.isEmpty() || commodityIds == null || commodityIds.isEmpty()) {
