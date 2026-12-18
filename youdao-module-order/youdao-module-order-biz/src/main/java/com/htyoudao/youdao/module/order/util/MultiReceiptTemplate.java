@@ -100,7 +100,10 @@ public class MultiReceiptTemplate {
         // 替换通用信息
         receipt = replaceInfo(receipt, "${pickupCode}", pickupCode);
         receipt = replaceInfo(receipt, "${diningMethod}", OrderTypeEnum.getMsgByCode(bzOrder.getOrderType()));
-        receipt = replaceInfo(receipt, "${payType}", OrderFromEnum.getMessageByCode(bzOrder.getOrderFrom()));
+        // 支付宝神券已核销时，仅替换小票上的订单来源文案。
+        String payType = Objects.equals(bzOrder.getIsGenerateFacesheet(), 1)
+                ? "支付宝团购" : OrderFromEnum.getMessageByCode(bzOrder.getOrderFrom());
+        receipt = replaceInfo(receipt, "${payType}", payType);
         receipt = replaceInfo(receipt, "${orderRemark}", bzOrder.getOrderRemark() != null ? bzOrder.getOrderRemark() : "");
         receipt = replaceInfo(receipt, "${itemInfos}", itemInfos);
 
