@@ -1,6 +1,6 @@
 package com.htyoudao.youdao.module.promotion.service.activityCq;
 
-import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
+import com.htyoudao.youdao.module.promotion.api.enums.activity.MzPlaceOrderProductEnum;
 import com.baomidou.dynamic.datasource.annotation.DS;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -177,7 +177,7 @@ public class ActivityCqServiceImpl extends ServiceImpl<ActivityCqMapper, Activit
     @Override
     @Transactional(rollbackFor = Exception.class)
     public CommonResult<Integer> createActivityCq(ActivityCqSaveOrUpdateReqVO reqVO) {
-        OrderProductScopeEnum.validateExcluded(reqVO.getPlaceOrderType(),
+        MzPlaceOrderProductEnum.validateExcluded(reqVO.getPlaceOrderType(),
                 reqVO.getPlaceOrderProduct(), reqVO.getCommodityIds());
         // 先落主活动，再落抽签子配置和关联信息，保证后台保存时数据结构完整。
         ActivityDO activityDO = buildActivityDO(reqVO);
@@ -206,7 +206,7 @@ public class ActivityCqServiceImpl extends ServiceImpl<ActivityCqMapper, Activit
     @Override
     @Transactional(rollbackFor = Exception.class)
     public CommonResult<Integer> updateActivityCq(ActivityCqSaveOrUpdateReqVO reqVO) {
-        OrderProductScopeEnum.validateExcluded(reqVO.getPlaceOrderType(),
+        MzPlaceOrderProductEnum.validateExcluded(reqVO.getPlaceOrderType(),
                 reqVO.getPlaceOrderProduct(), reqVO.getCommodityIds());
         // 修改时兼容两种传法：优先 activityId，其次根据子表 id 反查主活动 id。
         Long activityId = reqVO.getActivityId();

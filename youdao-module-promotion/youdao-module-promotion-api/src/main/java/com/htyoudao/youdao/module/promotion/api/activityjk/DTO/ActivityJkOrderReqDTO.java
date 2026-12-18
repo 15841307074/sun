@@ -1,6 +1,6 @@
 package com.htyoudao.youdao.module.promotion.api.activityjk.DTO;
 
-import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
+import com.htyoudao.youdao.module.promotion.api.enums.activity.MzPlaceOrderProductEnum;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
@@ -41,8 +41,8 @@ public class ActivityJkOrderReqDTO implements java.io.Serializable{
 
     /** 老版本订单未传实购列表时沿用原商品集合。 */
     public boolean matchesProducts(Integer scope, List<Long> configuredIds) {
-        List<Long> ids = OrderProductScopeEnum.EXCLUDED.getCode().equals(scope) && purchasedCommodityIds != null
+        List<Long> ids = MzPlaceOrderProductEnum.isExcluded(scope) && purchasedCommodityIds != null
                 ? purchasedCommodityIds : commodityIds;
-        return OrderProductScopeEnum.matches(scope, configuredIds, ids);
+        return MzPlaceOrderProductEnum.matches(scope, configuredIds, ids);
     }
 }

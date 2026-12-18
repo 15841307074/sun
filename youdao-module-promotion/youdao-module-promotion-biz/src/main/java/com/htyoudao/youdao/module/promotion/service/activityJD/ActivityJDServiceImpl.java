@@ -1,6 +1,6 @@
 package com.htyoudao.youdao.module.promotion.service.activityJD;
 
-import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
+import com.htyoudao.youdao.module.promotion.api.enums.activity.MzPlaceOrderProductEnum;
 import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.util.ObjectUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -410,9 +410,9 @@ public class ActivityJDServiceImpl implements ActivityJDService{
 
     /** 校验集点活动不可用商品清单。 */
     private void validateExcludedProducts(ActivityJDReqSaveVO reqVO) {
-        if (OrderProductScopeEnum.EXCLUDED.getCode().equals(reqVO.getCollectPointsCommodityType())) {
+        if (MzPlaceOrderProductEnum.isExcluded(reqVO.getCollectPointsCommodityType())) {
             List<ActivityJDCommoditySaveReqVO> products = reqVO.getActivityJDCommoditySaveReqVOList();
-            OrderProductScopeEnum.validateExcluded(null, reqVO.getCollectPointsCommodityType(),
+            MzPlaceOrderProductEnum.validateExcluded(null, reqVO.getCollectPointsCommodityType(),
                     products == null ? null : products.stream().map(p -> p == null ? null : p.getCommodityId()).toList());
         }
     }
@@ -426,7 +426,7 @@ public class ActivityJDServiceImpl implements ActivityJDService{
                 //删除集点活动商品
                 activityJDCommodityService.deleteByActivityId(activityJDReqSaveVO.getId());
             }
-            if (OrderProductScopeEnum.needsProducts(collectPointsCommodityType)) {
+            if (MzPlaceOrderProductEnum.requiresCommodityList(collectPointsCommodityType)) {
                 //删除集点活动商品
                 activityJDCommodityService.deleteByActivityId(activityJDReqSaveVO.getId());
                 //新增部分商品数据

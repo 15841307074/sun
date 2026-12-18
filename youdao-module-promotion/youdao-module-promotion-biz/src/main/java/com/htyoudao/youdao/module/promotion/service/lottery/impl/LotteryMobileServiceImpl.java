@@ -1,6 +1,6 @@
 package com.htyoudao.youdao.module.promotion.service.lottery.impl;
 
-import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
+import com.htyoudao.youdao.module.promotion.api.enums.activity.MzPlaceOrderProductEnum;
 import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.util.ObjectUtil;
 import com.alibaba.fastjson2.JSON;
@@ -3162,7 +3162,7 @@ public class LotteryMobileServiceImpl implements LotteryMobileService {
                 .collect(Collectors.groupingBy(ActivityStoreDO::getActivityId,
                         Collectors.mapping(ActivityStoreDO::getStoreId, Collectors.toList())));
         List<Long> commodityActivityIds = settingsList.stream()
-                .filter(item -> OrderProductScopeEnum.needsProducts(item.getPlaceOrderType(), item.getActivityProduct()))
+                .filter(item -> MzPlaceOrderProductEnum.requiresCommodityList(item.getPlaceOrderType(), item.getActivityProduct()))
                 .map(LotterySettingsDO::getActivityId)
                 .filter(Objects::nonNull)
                 .toList();
@@ -3476,7 +3476,7 @@ public class LotteryMobileServiceImpl implements LotteryMobileService {
                 && !isLotteryCategoryMatched(settingsDO.getCategoryType(), reqDTO.getOrderProductType())) {
             return false;
         }
-        if (OrderProductScopeEnum.needsProducts(settingsDO.getPlaceOrderType(), settingsDO.getActivityProduct())
+        if (MzPlaceOrderProductEnum.requiresCommodityList(settingsDO.getPlaceOrderType(), settingsDO.getActivityProduct())
                 && !reqDTO.matchesProducts(settingsDO.getActivityProduct(), configuredCommodityIds)) {
             return false;
         }
@@ -3649,7 +3649,7 @@ public class LotteryMobileServiceImpl implements LotteryMobileService {
 
         // 2. 提取需要查询商品的活动ID（指定商品或不可用商品）
         List<Long> activityIdsNeedCommodity = filteredActivities.stream()
-                .filter(activity -> OrderProductScopeEnum.needsProducts(activity.getActivityProduct())) // 筛选需要关联商品的活动
+                .filter(activity -> MzPlaceOrderProductEnum.requiresCommodityList(activity.getActivityProduct())) // 筛选需要关联商品的活动
                 .map(LotterySettingsDO::getActivityId)
                 .filter(Objects::nonNull) // 过滤空ID
                 .collect(Collectors.toList());
@@ -3680,13 +3680,13 @@ public class LotteryMobileServiceImpl implements LotteryMobileService {
         // 5. 填充所有活动的映射关系
         return filteredActivities.stream()
                 .filter(activity -> activity.getId() != null) // 过滤活动ID为空的记录
-                .filter(activity -> !OrderProductScopeEnum.EXCLUDED.getCode().equals(activity.getActivityProduct())
-                        || OrderProductScopeEnum.matches(activity.getActivityProduct(),
+                .filter(activity -> !MzPlaceOrderProductEnum.isExcluded(activity.getActivityProduct())
+                        || MzPlaceOrderProductEnum.matches(activity.getActivityProduct(),
                                 activityCommodityMap.get(activity.getActivityId()), purchasedCommodityIds))
                 .collect(Collectors.toMap(
                         LotterySettingsDO::getId, // 键：业务活动ID
                         // 不可用商品已在上面校验，返回空列表表示本单已满足商品条件。
-                        activity -> OrderProductScopeEnum.EXCLUDED.getCode().equals(activity.getActivityProduct())
+                        activity -> MzPlaceOrderProductEnum.isExcluded(activity.getActivityProduct())
                                 ? Collections.<Long>emptyList()
                                 : activityCommodityMap.getOrDefault(activity.getActivityId(), new ArrayList<>()),
                         (existing, replacement) -> {
@@ -3979,7 +3979,7 @@ public class LotteryMobileServiceImpl implements LotteryMobileService {
             }
 
             // 处理指定商品
-            if (OrderProductScopeEnum.needsProducts(lotterySettings.getActivityProduct())) {
+            if (MzPlaceOrderProductEnum.requiresCommodityList(lotterySettings.getActivityProduct())) {
                 List<CommodityDTO> activityProductDTOS = activityLotteryCommodityService.listByActivityId(activityDO.getId());
                 if (CollectionUtil.isNotEmpty(activityProductDTOS)) {
                     List<Long> commodityIds = activityProductDTOS.stream()

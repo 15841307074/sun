@@ -1,6 +1,6 @@
 package com.htyoudao.youdao.module.order.service.order;
 
-import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
+import com.htyoudao.youdao.module.promotion.api.enums.activity.MzPlaceOrderProductEnum;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.bean.BeanUtil;
@@ -326,7 +326,7 @@ public class BzOrderServiceImpl extends ServiceImpl<BzOrderMapper, BzOrderDO> im
 
                         //判断是否命中商品
                         boolean commodityPresent = false;
-                        if (OrderProductScopeEnum.EXCLUDED.getCode().equals(activity.getCollectPointsCommodityType())) {
+                        if (MzPlaceOrderProductEnum.isExcluded(activity.getCollectPointsCommodityType())) {
                             // 仅用非赠品判断，任一实购商品不在排除清单即可集点。
                             List<Long> purchasedIds = productDOList.stream()
                                     .filter(product -> !OrderConstants.YES.equals(product.getIsGift()))
@@ -334,7 +334,7 @@ public class BzOrderServiceImpl extends ServiceImpl<BzOrderMapper, BzOrderDO> im
                             List<Long> excludedIds = Optional.ofNullable(activity.getActivityJDCommodityRespList())
                                     .orElse(List.of()).stream().filter(Objects::nonNull)
                                     .map(item -> item.getCommodityId()).toList();
-                            commodityPresent = OrderProductScopeEnum.matches(activity.getCollectPointsCommodityType(),
+                            commodityPresent = MzPlaceOrderProductEnum.matches(activity.getCollectPointsCommodityType(),
                                     excludedIds, purchasedIds);
                         } else if (activity.getCollectPointsCommodityType() == 1) {
                             commodityPresent = true;

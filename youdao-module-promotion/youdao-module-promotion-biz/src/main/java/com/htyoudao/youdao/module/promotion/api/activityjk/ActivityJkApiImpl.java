@@ -1,6 +1,6 @@
 package com.htyoudao.youdao.module.promotion.api.activityjk;
 
-import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
+import com.htyoudao.youdao.module.promotion.api.enums.activity.MzPlaceOrderProductEnum;
 import com.baomidou.dynamic.datasource.annotation.DS;
 import com.htyoudao.youdao.framework.context.BusinessContextHolder;
 import com.htyoudao.youdao.framework.mybatis.core.query.LambdaQueryWrapperX;
@@ -170,7 +170,7 @@ public class ActivityJkApiImpl implements ActivityJkApi {
         // 只对需要商品清单的候选活动批量查关联商品，避免循环查库。
         Set<Long> specifiedCommodityActivityIds = activityJkList.stream()
                 .filter(item -> item.getActivityId() != null && candidateActivityIds.contains(item.getActivityId()))
-                .filter(item -> OrderProductScopeEnum.needsProducts(item.getPlaceOrderProduct()))
+                .filter(item -> MzPlaceOrderProductEnum.requiresCommodityList(item.getPlaceOrderProduct()))
                 .map(ActivityJkDO::getActivityId)
                 .collect(Collectors.toSet());
         Map<Long, List<Long>> commodityMap = buildCommodityMap(specifiedCommodityActivityIds);

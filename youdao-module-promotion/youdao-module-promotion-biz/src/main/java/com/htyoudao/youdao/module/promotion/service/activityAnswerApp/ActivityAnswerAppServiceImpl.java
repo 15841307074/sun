@@ -1,6 +1,6 @@
 package com.htyoudao.youdao.module.promotion.service.activityAnswerApp;
 
-import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
+import com.htyoudao.youdao.module.promotion.api.enums.activity.MzPlaceOrderProductEnum;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
@@ -531,7 +531,7 @@ public class ActivityAnswerAppServiceImpl implements ActivityAnswerAppService {
 
         Map<Long, List<Long>> activityStoreMap = buildActivityStoreMap(activityList);
         Set<Long> commodityActivityIds = answerList.stream()
-                .filter(item -> OrderProductScopeEnum.needsProducts(item.getPlaceOrderType(), item.getPlaceOrderProduct()))
+                .filter(item -> MzPlaceOrderProductEnum.requiresCommodityList(item.getPlaceOrderType(), item.getPlaceOrderProduct()))
                 .map(ActivityAnswerDO::getActivityId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());

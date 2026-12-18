@@ -1,6 +1,6 @@
 package com.htyoudao.youdao.module.promotion.api.activitycq;
 
-import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
+import com.htyoudao.youdao.module.promotion.api.enums.activity.MzPlaceOrderProductEnum;
 import com.baomidou.dynamic.datasource.annotation.DS;
 import com.htyoudao.youdao.framework.mybatis.core.query.LambdaQueryWrapperX;
 import com.htyoudao.youdao.framework.sharding.core.enums.DsNameConstants;
@@ -96,7 +96,7 @@ public class ActivityCqApiImpl implements ActivityCqApi {
         Set<Long> candidateActivityIds = candidateActivityList.stream().map(ActivityDO::getId).collect(Collectors.toSet());
         Set<Long> specifiedCommodityActivityIds = activityCqList.stream()
                 .filter(item -> item.getActivityId() != null && candidateActivityIds.contains(item.getActivityId()))
-                .filter(item -> OrderProductScopeEnum.needsProducts(item.getPlaceOrderProduct()))
+                .filter(item -> MzPlaceOrderProductEnum.requiresCommodityList(item.getPlaceOrderProduct()))
                 .map(ActivityCqDO::getActivityId)
                 .collect(Collectors.toSet());
         Map<Long, List<Long>> commodityMap = buildCommodityMap(specifiedCommodityActivityIds);

@@ -1,6 +1,6 @@
 package com.htyoudao.youdao.module.promotion.service.activityAnswer.impl;
 
-import com.htyoudao.youdao.module.promotion.api.enums.activity.OrderProductScopeEnum;
+import com.htyoudao.youdao.module.promotion.api.enums.activity.MzPlaceOrderProductEnum;
 import cn.hutool.core.util.ObjectUtil;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
@@ -264,7 +264,7 @@ public class ActivityAnswerServiceImpl implements ActivityAnswerService {
         respVO.setRewards(BeanUtils.toBean(rewardList, ActivityAnswerRewardReqVO.class));
         List<Long> commodityIds = selectCommodityIds(activityId);
         respVO.setCommodityIds(commodityIds);
-        if (OrderProductScopeEnum.needsProducts(answer.getPlaceOrderProduct())) {
+        if (MzPlaceOrderProductEnum.requiresCommodityList(answer.getPlaceOrderProduct())) {
             respVO.setCommodityDTOList(activityAnswerCommodityService.listByActivityId(activityId));
         } else {
             respVO.setCommodityDTOList(new ArrayList<>());
@@ -730,7 +730,7 @@ public class ActivityAnswerServiceImpl implements ActivityAnswerService {
         if (Objects.equals(reqVO.getPrizePoolRules(), 2) && CollectionUtils.isEmpty(resolveStoreIds(reqVO))) {
             throw exception(ANSWER_STORE_REQUIRED_FOR_INDEPENDENT_STOCK);
         }
-        OrderProductScopeEnum.validateExcluded(reqVO.getPlaceOrderType(), reqVO.getPlaceOrderProduct(), reqVO.getCommodityIds());
+        MzPlaceOrderProductEnum.validateExcluded(reqVO.getPlaceOrderType(), reqVO.getPlaceOrderProduct(), reqVO.getCommodityIds());
         if (Objects.equals(reqVO.getPlaceOrderProduct(), 2) && CollectionUtils.isEmpty(reqVO.getCommodityIds())) {
             throw exception(ANSWER_ACTIVITY_NOT_FOUND.getCode(), "请选择下单任务指定商品");
         }
@@ -1159,7 +1159,7 @@ public class ActivityAnswerServiceImpl implements ActivityAnswerService {
      */
     private void saveCommodities(Long activityId, ActivityAnswerSaveOrUpdateReqVO reqVO) {
         activityAnswerCommodityService.deleteByActivityId(activityId);
-        if (OrderProductScopeEnum.needsProducts(reqVO.getPlaceOrderProduct()) && ObjectUtil.isNotEmpty(reqVO.getCommodityIds())) {
+        if (MzPlaceOrderProductEnum.requiresCommodityList(reqVO.getPlaceOrderProduct()) && ObjectUtil.isNotEmpty(reqVO.getCommodityIds())) {
             List<Long> commodityIds = reqVO.getCommodityIds().stream()
                     .filter(Objects::nonNull)
                     .distinct()
