@@ -8,12 +8,18 @@ import com.baomidou.mybatisplus.core.incrementer.IdentifierGenerator;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.CollectionUtils;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
+import com.google.common.util.concurrent.UncheckedExecutionException;
+import com.htyoudao.youdao.framework.common.enums.UserTypeEnum;
 import com.htyoudao.youdao.framework.common.exception.ServiceException;
 import com.htyoudao.youdao.framework.common.pojo.PageResult;
 import com.htyoudao.youdao.framework.common.pojo.CommonResult;
 import com.htyoudao.youdao.framework.common.util.object.BeanUtils;
 import com.htyoudao.youdao.framework.context.BusinessContextHolder;
 import com.htyoudao.youdao.framework.mybatis.core.query.LambdaQueryWrapperX;
+import com.htyoudao.youdao.framework.security.core.LoginUser;
+import com.htyoudao.youdao.framework.security.core.util.SecurityFrameworkUtils;
 import com.htyoudao.youdao.framework.sharding.core.enums.DsNameConstants;
 import com.htyoudao.youdao.module.member.api.wxmember.WxMemberApi;
 import com.htyoudao.youdao.module.member.api.wxmember.vo.WxMemberVO;
@@ -108,6 +114,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
@@ -122,6 +129,11 @@ import static com.htyoudao.youdao.module.promotion.api.enums.ErrorCodeConstants.
 @DS(DsNameConstants.SHARDING)
 public class ActivityJkAppServiceImpl extends ServiceImpl<ActivityJkMapper, ActivityJkDO> implements ActivityJkAppService {
 
+    /** 活动列表配置按项目和日期共享，访问不续期，门店和时段在每次请求时匹配。 */
+    private final Cache<ActivityListKey, ActivityListSnapshot> activityListCache = CacheBuilder.newBuilder()
+            .maximumSize(128)
+            .expireAfterWrite(60, TimeUnit.SECONDS)
+            .build();
 
     /**
      * 集卡活动详情缓存锁前缀。
@@ -235,17 +247,55 @@ public class ActivityJkAppServiceImpl extends ServiceImpl<ActivityJkMapper, Acti
     private IdentifierGenerator identifierGenerator;
     @Resource
     private UserCouponMapper userCouponMapper;
-    @Override
+    private record ActivityListKey(Long businessId, LocalDate date) {
+    }
 
-    /**
-     * 查询可参与的集卡活动列表。
-     */
+    /** 仅供列表内部读取，不缓存当前可见性或返回给前端的对象。 */
+    private record ActivityListSnapshot(List<ActivityDO> activities, Map<Long, ActivityDO> activityMap,
+                                        Map<Long, ActivityJkDO> cards, List<ActivityCqDO> draws,
+                                        List<LotterySettingsDO> lotteries, List<ActivityAnswerDO> answers,
+                                        Map<Long, Set<Long>> stores) {
+        private static final ActivityListSnapshot EMPTY = new ActivityListSnapshot(
+                List.of(), Map.of(), Map.of(), List.of(), List.of(), List.of(), Map.of());
+    }
+
+    /** 每次按当前门店和活动时间组装列表。 */
+    @Override
     public List<ActivityJkListVO> getActivityJkList(Long storeId) {
         if (storeId == null) {
             return Collections.emptyList();
         }
+        LocalDate today = LocalDate.now();
+        ActivityListSnapshot snapshot = getActivityListSnapshot(today);
+        // 加载期间跨天时，抽奖候选需要按新日期重新查询。
+        LocalDate currentDate = LocalDate.now();
+        if (!today.equals(currentDate)) {
+            snapshot = getActivityListSnapshot(currentDate);
+        }
+        return buildActivityList(snapshot, storeId);
+    }
 
+    /** 同一项目的并发未命中只加载一次，管理端数据权限和缺少项目上下文的请求不共享缓存。 */
+    private ActivityListSnapshot getActivityListSnapshot(LocalDate date) {
+        Long businessId = BusinessContextHolder.getBusinessId();
+        LoginUser user = SecurityFrameworkUtils.getLoginUser();
+        if (businessId == null || (user != null && Objects.equals(user.getUserType(), UserTypeEnum.ADMIN.getValue()))) {
+            return loadActivityListSnapshot(date);
+        }
+        try {
+            return activityListCache.get(new ActivityListKey(businessId, date), () -> loadActivityListSnapshot(date));
+        } catch (ExecutionException | UncheckedExecutionException ex) {
+            if (ex.getCause() instanceof RuntimeException cause) {
+                throw cause;
+            }
+            throw new IllegalStateException("活动列表配置加载失败", ex.getCause());
+        }
+    }
+
+    /** 查询当天的候选活动和适用门店，保留尚未开始的时段。 */
+    private ActivityListSnapshot loadActivityListSnapshot(LocalDate date) {
         List<ActivityJkDO> activityJkList = this.list(new LambdaQueryWrapperX<ActivityJkDO>()
+                .select(ActivityJkDO::getActivityId, ActivityJkDO::getActivityCoverImage)
                 .eq(ActivityJkDO::getPublicButton, 0));
         List<Long> jkActivityIds = activityJkList.stream()
                 .map(ActivityJkDO::getActivityId)
@@ -257,28 +307,29 @@ public class ActivityJkAppServiceImpl extends ServiceImpl<ActivityJkMapper, Acti
                 .collect(Collectors.toMap(ActivityJkDO::getActivityId, item -> item, (left, right) -> left));
 
         List<ActivityCqDO> activityCqList = activityCqMapper.selectList(new LambdaQueryWrapperX<ActivityCqDO>()
+                .select(ActivityCqDO::getActivityId, ActivityCqDO::getActivityCoverImage,
+                        ActivityCqDO::getStartDateTime, ActivityCqDO::getEndDateTime)
                 .eq(ActivityCqDO::getPublicButton, 0));
         List<Long> cqActivityIds = activityCqList.stream()
                 .map(ActivityCqDO::getActivityId)
                 .filter(Objects::nonNull)
                 .distinct()
                 .collect(Collectors.toList());
-        Map<Long, ActivityCqDO> activityCqMap = activityCqList.stream()
-                .filter(item -> item.getActivityId() != null)
-                .filter(item -> DateTimeRangeUtil.isNowInRange(item.getStartDateTime(), item.getEndDateTime()))
-                .collect(Collectors.toMap(ActivityCqDO::getActivityId, item -> item, (left, right) -> left));
         List<LotterySettingsDO> lotterySettingsList = lotterySettingsMapper.selectList(new LambdaQueryWrapperX<LotterySettingsDO>()
+                .select(LotterySettingsDO::getId, LotterySettingsDO::getActivityId, LotterySettingsDO::getShareTitle,
+                        LotterySettingsDO::getActivityImgUrl, LotterySettingsDO::getLotteryType)
                 .eq(LotterySettingsDO::getState, 1)
                 .eq(LotterySettingsDO::getPublicButton, 0)
                 .isNotNull(LotterySettingsDO::getActivityId)
-                .le(LotterySettingsDO::getLotteryStartTime, LocalDate.now())
-                .ge(LotterySettingsDO::getLotteryEndTime, LocalDate.now()));
+                .le(LotterySettingsDO::getLotteryStartTime, date)
+                .ge(LotterySettingsDO::getLotteryEndTime, date));
         List<Long> lotteryActivityIds = lotterySettingsList.stream()
                 .map(LotterySettingsDO::getActivityId)
                 .filter(Objects::nonNull)
                 .distinct()
                 .collect(Collectors.toList());
         List<ActivityAnswerDO> activityAnswerList = activityAnswerMapper.selectList(new LambdaQueryWrapperX<ActivityAnswerDO>()
+                .select(ActivityAnswerDO::getActivityId, ActivityAnswerDO::getActivityImgUrl, ActivityAnswerDO::getActivityStore)
                 .eq(ActivityAnswerDO::getPublicButton, 0)
                 .isNotNull(ActivityAnswerDO::getActivityId));
         List<Long> answerActivityIds = activityAnswerList.stream()
@@ -293,14 +344,17 @@ public class ActivityJkAppServiceImpl extends ServiceImpl<ActivityJkMapper, Acti
         queryActivityIdSet.addAll(lotteryActivityIds);
         queryActivityIdSet.addAll(answerActivityIds);
         if (queryActivityIdSet.isEmpty()) {
-            return Collections.emptyList();
+            return ActivityListSnapshot.EMPTY;
         }
 
         List<Long> queryActivityIds = new ArrayList<>(queryActivityIdSet);
         List<ActivityDO> activityList = activityMapper.selectList(new LambdaQueryWrapperX<ActivityDO>()
+                .select(ActivityDO::getId, ActivityDO::getActivityName, ActivityDO::getActivityType,
+                        ActivityDO::getIsEnabled, ActivityDO::getActivityStore, ActivityDO::getStartDate,
+                        ActivityDO::getEndDate, ActivityDO::getDayNumbers, ActivityDO::getWeekNumbers, ActivityDO::getTimeRange)
                 .in(ActivityDO::getId, queryActivityIds));
-        if (activityList.isEmpty() && activityAnswerList.isEmpty()) {
-            return Collections.emptyList();
+        if (activityList.isEmpty()) {
+            return ActivityListSnapshot.EMPTY;
         }
         Map<Long, ActivityDO> activityMap = activityList.stream()
                 .collect(Collectors.toMap(ActivityDO::getId, item -> item, (left, right) -> left));
@@ -316,18 +370,37 @@ public class ActivityJkAppServiceImpl extends ServiceImpl<ActivityJkMapper, Acti
                 .forEach(specifiedStoreActivityIds::add);
         specifiedStoreActivityIds = specifiedStoreActivityIds.stream().distinct().collect(Collectors.toList());
 
-        Map<Long, List<Long>> activityStoreMap = specifiedStoreActivityIds.isEmpty()
+        Map<Long, Set<Long>> activityStoreMap = specifiedStoreActivityIds.isEmpty()
                 ? Collections.emptyMap()
                 : activityStoreService.list(new LambdaQueryWrapperX<ActivityStoreDO>()
+                        .select(ActivityStoreDO::getActivityId, ActivityStoreDO::getStoreId)
                         .in(ActivityStoreDO::getActivityId, specifiedStoreActivityIds))
                 .stream()
+                .filter(item -> item.getStoreId() != null)
                 .collect(Collectors.groupingBy(
                         ActivityStoreDO::getActivityId,
-                        Collectors.mapping(ActivityStoreDO::getStoreId, Collectors.toList())
+                        Collectors.mapping(ActivityStoreDO::getStoreId, Collectors.toUnmodifiableSet())
                 ));
 
+        return new ActivityListSnapshot(List.copyOf(activityList), Map.copyOf(activityMap), Map.copyOf(activityJkMap),
+                List.copyOf(activityCqList), List.copyOf(lotterySettingsList), List.copyOf(activityAnswerList),
+                Map.copyOf(activityStoreMap));
+    }
+
+    /** 沿用各类活动的时间规则和展示顺序，抽签先筛选有效时段再按活动取首条。 */
+    private List<ActivityJkListVO> buildActivityList(ActivityListSnapshot snapshot, Long storeId) {
+        if (snapshot.activities().isEmpty()) {
+            return Collections.emptyList();
+        }
+        Map<Long, ActivityCqDO> activityCqMap = snapshot.draws().stream()
+                .filter(item -> item.getActivityId() != null)
+                .filter(item -> DateTimeRangeUtil.isNowInRange(item.getStartDateTime(), item.getEndDateTime()))
+                .collect(Collectors.toMap(ActivityCqDO::getActivityId, item -> item, (left, right) -> left));
+        Map<Long, Set<Long>> activityStoreMap = snapshot.stores();
+        Map<Long, ActivityJkDO> activityJkMap = snapshot.cards();
+        Map<Long, ActivityDO> activityMap = snapshot.activityMap();
         List<ActivityJkListVO> result = new ArrayList<>();
-        activityList.stream()
+        snapshot.activities().stream()
                 .filter(activity -> Objects.equals(activity.getIsEnabled(), 1))
                 .filter(activity -> Objects.equals(activity.getActivityType(), ActivityTypeEnum.JK.getCode()))
                 .filter(activity -> activityJkMap.containsKey(activity.getId()))
@@ -342,7 +415,7 @@ public class ActivityJkAppServiceImpl extends ServiceImpl<ActivityJkMapper, Acti
                 .map(activity -> buildJkListItem(activity, activityJkMap.get(activity.getId())))
                 .forEach(result::add);
 
-        activityList.stream()
+        snapshot.activities().stream()
                 .filter(activity -> Objects.equals(activity.getIsEnabled(), 1))
                 .filter(activity -> Objects.equals(activity.getActivityType(), ActivityTypeEnum.CQ.getCode()))
                 .filter(activity -> activityCqMap.containsKey(activity.getId()))
@@ -351,13 +424,13 @@ public class ActivityJkAppServiceImpl extends ServiceImpl<ActivityJkMapper, Acti
                 .filter(Objects::nonNull)
                 .forEach(result::add);
 
-        lotterySettingsList.stream()
+        snapshot.lotteries().stream()
                 .filter(settings -> settings.getActivityId() != null)
                 .map(settings -> buildLotteryListItem(settings, activityMap.get(settings.getActivityId()), activityStoreMap, storeId))
                 .filter(Objects::nonNull)
                 .forEach(result::add);
 
-        activityAnswerList.stream()
+        snapshot.answers().stream()
                 .map(answer -> buildAnswerListItem(answer, activityMap.get(answer.getActivityId()), activityStoreMap, storeId))
                 .filter(Objects::nonNull)
                 .forEach(result::add);
@@ -380,7 +453,7 @@ public class ActivityJkAppServiceImpl extends ServiceImpl<ActivityJkMapper, Acti
      * 构建抽奖活动列表项。
      */
     private ActivityJkListVO buildLotteryListItem(LotterySettingsDO settings, ActivityDO activity,
-                                                  Map<Long, List<Long>> activityStoreMap, Long storeId) {
+                                                  Map<Long, Set<Long>> activityStoreMap, Long storeId) {
         if (activity == null || !Objects.equals(activity.getIsEnabled(), 1)
                 || !Objects.equals(activity.getActivityType(), ActivityTypeEnum.LOTTERY.getCode())) {
             return null;
@@ -428,7 +501,7 @@ public class ActivityJkAppServiceImpl extends ServiceImpl<ActivityJkMapper, Acti
      * 校验活动是否满足门店参与条件。
      */
     private ActivityJkListVO buildAnswerListItem(ActivityAnswerDO answer, ActivityDO activity,
-                                                 Map<Long, List<Long>> activityStoreMap, Long storeId) {
+                                                 Map<Long, Set<Long>> activityStoreMap, Long storeId) {
         if (answer == null || answer.getActivityId() == null || activity == null) {
             return null;
         }
@@ -474,20 +547,10 @@ public class ActivityJkAppServiceImpl extends ServiceImpl<ActivityJkMapper, Acti
         }
     }
 
-    private boolean isActivityStoreMatched(ActivityDO activity, Map<Long, List<Long>> activityStoreMap, Long storeId) {
-        return isActivityStoreMatched(activity.getActivityStore(), activity.getId(), activityStoreMap, storeId);
-    }
-
-    /**
-     * 校验活动是否满足门店参与条件。
-     */
-    private boolean isActivityStoreMatched(Integer activityStore, Long activityId,
-                                           Map<Long, List<Long>> activityStoreMap, Long storeId) {
-        if (Objects.equals(activityStore, 1)) {
-            return true;
-        }
-        List<Long> relatedStores = activityStoreMap.getOrDefault(activityId, Collections.emptyList());
-        return relatedStores.contains(storeId);
+    /** 全部门店直接匹配，指定门店按本次请求的门店编号判断。 */
+    private boolean isActivityStoreMatched(ActivityDO activity, Map<Long, Set<Long>> activityStoreMap, Long storeId) {
+        return Objects.equals(activity.getActivityStore(), 1)
+                || activityStoreMap.getOrDefault(activity.getId(), Collections.emptySet()).contains(storeId);
     }
 
     @Override
