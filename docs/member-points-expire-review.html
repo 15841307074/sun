@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>会员积分过期与历史归档｜项目 10 变更评审</title>
+<style>
+:root{--ink:#142f40;--muted:#526b78;--line:#d8e2e5;--bg:#f0f4f5;--green:#006c61;--mint:#e4f6ef;--warn:#914610;--sand:#fff3df}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.68 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a{color:var(--green)}button,input{font:inherit;cursor:pointer;accent-color:var(--green)}
+header{position:sticky;top:0;z-index:5;background:#102c3b;color:white}
+nav{max-width:1110px;margin:auto;display:flex;gap:4px;align-items:center;padding:9px 12px;overflow:auto;white-space:nowrap}
+nav strong{margin:0 auto 0 0;letter-spacing:1px;font-size:14px;padding:0 14px 0 3px}nav a,button{font-size:14px;border-radius:6px;padding:7px 12px;text-decoration:none;color:#dcebee}
+nav a:hover,nav a.active{background:#2d4d5c;color:white}button{background:#cff2e4;color:#103f3b;border:0;font-weight:600}button:hover{background:#a3e3cd}
+main{max-width:1080px;margin:24px auto 54px;padding:0 14px}
+section{scroll-margin-top:76px;background:white;padding:38px 44px;border:1px solid var(--line);border-radius:15px;margin-bottom:22px;box-shadow:0 3px 9px #183a4505}
+h1,h2,h3,p{margin:0}h1,h2,h3{line-height:1.35;letter-spacing:-.02em}
+h1{font-size:clamp(26px,4vw,40px);margin:12px 0}h2{font-size:27px;margin-bottom:20px}h3{font-size:18px;margin:24px 0 10px}
+p+p{margin-top:7px}small,.sub,footer{font-size:13px;color:var(--muted)}
+.kicker{display:flex;justify-content:space-between;align-items:center;color:var(--green);font-weight:bold;letter-spacing:.09em;margin-bottom:8px;font-size:13px}
+.kicker span{color:var(--muted);font:600 13px ui-monospace,monospace}
+.hero{background:linear-gradient(115deg,#103145,#10544f);color:white;margin:-38px -44px 26px;border-radius:14px 14px 0 0;padding:36px 44px}
+.hero .kicker,.hero .kicker span{color:#a5e9d6}.hero p{color:#e4f4f4;font-size:16px;max-width:860px}
+.grid,.numbers,.flow{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}.numbers,.flow{grid-template-columns:repeat(4,minmax(0,1fr))}
+.numbers{margin:16px 0 12px;gap:8px}.numbers>div,.box{padding:15px 17px;border:1px solid var(--line);border-radius:10px;background:#f7fafb}
+.numbers b{display:block;font-size:30px;line-height:1.35}.numbers .good,.good{background:var(--mint);color:var(--green);border-color:transparent}.numbers .loss{color:var(--warn);background:var(--sand);border-color:transparent}
+.box h3{margin:0 0 8px}.tip,.alert{background:var(--mint);border-left:4px solid #139683;padding:13px 16px;margin-top:16px;border-radius:0 7px 7px 0}
+.alert{color:#733a0b;background:var(--sand);border-color:#d17b31}
+.flow{gap:23px;margin-bottom:12px}.flow>div{background:#edf5f7;position:relative;padding:14px;border-radius:8px;font-size:14px}
+.flow b{display:block;margin-bottom:4px;font-size:16px;color:var(--green)}.flow>div:not(:last-child):after{content:"→";position:absolute;right:-21px;top:calc(50% - 16px);font-size:19px;color:#52828a}
+table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.58;margin:10px 0 12px;text-align:left}
+th,td{border-bottom:1px solid var(--line);padding:10px;vertical-align:top}th{background:#eaf1f4;color:#294c5e}
+td:first-child{font-weight:600}td,th,p,li,.box,code{overflow-wrap:anywhere}
+code,pre{font: .91em/1.5 Consolas,"Microsoft YaHei",monospace}code{color:#115d67;background:#eef4f5;padding:1px 4px;border-radius:4px}
+pre{background:#123344;color:#f0fbff;white-space:pre-wrap;word-break:break-word;border-radius:8px;padding:16px;margin:10px 0}
+ul,ol{margin:6px 0;padding-left:1.44em}li{padding:2px 0}li::marker{color:var(--green);font-weight:bold}
+.rail{border-left:2px solid #a6cec8;margin-left:13px;padding-left:26px;counter-reset:stage}
+.rail>div{position:relative;padding:0 0 15px}.rail>div:last-child{padding-bottom:0}.rail>div:before{counter-increment:stage;content:counter(stage);position:absolute;left:-41px;top:0;background:var(--green);color:#fff;text-align:center;font-weight:600;width:28px;border-radius:50%;line-height:28px}
+.rail strong{display:block;margin-bottom:3px}.sub{margin-top:8px}
+.sim{margin:14px 0;background:#f4f8f9;border-radius:10px;padding:16px 20px}.sim label{font-weight:bold;display:flex;align-items:center;gap:16px}
+input[type=range]{min-width:65px;flex:1}output{min-width:64px;color:var(--green);font-size:22px}
+.bar{height:15px;display:flex;border-radius:5px;overflow:hidden;margin:12px 0;background:#dbe7ec}.bar i{transition:width .12s}
+.keys{display:flex;flex-wrap:wrap;gap:6px 24px;font-size:14px;margin-bottom:9px}.keys span:before{content:"";display:inline-block;width:10px;height:10px;background:var(--key);border-radius:2px;margin-right:5px}
+.keys b{margin-left:6px}.sim button{padding:3px 9px;font-weight:normal;font-size:13px}
+.verify{display:flex;justify-content:space-between;align-items:center;gap:10px}.verify button{white-space:nowrap}
+.checks{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;margin-top:10px}.checks label{cursor:pointer;display:flex;align-items:flex-start;gap:8px}
+.checks input{flex:none;width:18px;height:18px;margin:4px 0 0}.checks label:has(:checked){color:var(--green)}
+footer{display:flex;justify-content:space-between;gap:10px;margin-top:24px;padding-top:12px;border-top:1px solid var(--line)}
+@media screen and (max-width:800px){body{font-size:14px}section{padding:23px 18px}.hero{margin:-23px -18px 18px;padding:24px 18px}.hero p{font-size:14px}h2{font-size:23px}main{padding:0 8px;margin-top:12px}nav strong{display:none}nav a{padding:7px 8px}.grid,.checks,.flow{grid-template-columns:1fr}.flow>div:not(:last-child):after{content:"↓";right:50%;top:calc(100% - 4px)}.numbers{grid-template-columns:1fr 1fr}.numbers b{font-size:24px}.sim{padding:12px}.sim label{gap:6px}.scroll{overflow:auto}.scroll table{min-width:640px}td,th{padding:7px}footer{flex-wrap:wrap}.kicker{letter-spacing:0}.rail{padding-left:21px}.rail>div:before{left:-35px;width:25px;line-height:25px}}
+@page{size:A4;margin:12mm 13mm}
+@media print{
+*{print-color-adjust:exact;-webkit-print-color-adjust:exact}body{background:white;font-size:10pt;line-height:1.5}
+header,button,.sim,.screen{display:none!important}main{margin:0;padding:0;max-width:none}
+section{border:none;border-radius:0;padding:0;margin:0;box-shadow:none;break-before:page}section:first-child{break-before:auto}
+.hero{margin:0 0 15px;padding:21px 24px;border-radius:8px}.hero p{font-size:10pt}
+.kicker,footer,small,.sub{font-size:8.5pt}h1{font-size:24pt}h2{font-size:18pt;margin-bottom:12px}h3{font-size:12pt;margin:15px 0 6px}
+table,.keys{font-size:9pt;line-height:1.48}td,th{padding:6px 7px}tr,.box,.tip,.alert,.rail>div,pre{break-inside:avoid}h2,h3{break-after:avoid}
+.numbers>div,.flow>div,.box,.tip,.alert,pre{padding:10px 12px}.numbers b{font-size:19pt}.flow b{font-size:10pt}.flow>div{font-size:9pt}
+.tip,.alert{margin-top:10px}footer{margin-top:16px;padding-top:8px}.rail>div{padding-bottom:11px}.checks input{width:13px;height:13px}#verify pre{font-size:8.4pt;line-height:1.31;margin:6px 0}#verify h3{margin:10px 0 5px}#verify table{margin:6px 0}#verify .checks{gap:4px 12px}#verify .alert{font-size:9.2pt}#code .rail>div{padding-bottom:8px}
+}
+</style>
+</head>
+<body>
+<header><nav aria-label="评审目录">
+<strong>会员中心 / 评审稿</strong>
+<a href="#overview">01 变更</a><a href="#logic">02 规则</a><a href="#examples">03 算例</a><a href="#code">04 代码</a><a href="#rollout">05 发布</a><a href="#verify">06 验收</a>
+<button id="print">打印 / PDF</button>
+</nav></header>
+<main>
+<section id="overview">
+<div class="hero"><div class="kicker">会员积分 · 项目 10 <span>01 / 06　待评审</span></div>
+<h1>积分过期结算与历史归档</h1>
+<p>先核对会员整本账，算出到期积分还剩多少，再扣减余额。旧流水汇总到会员归档行，核对通过后从在线表删除。</p></div>
+<h3>一个会员有 100 分旧积分，这次扣多少？</h3>
+<p>他后来又获得 40 分、消费 70 分，另有 20 分仍在冻结。按先获得先消耗的口径，消费抵掉 70 分旧积分，本次只扣剩下的 30 分。</p>
+<div class="numbers"><div>结算前可用<b>70</b><small>100 + 40 − 70</small></div><div class="loss">本次过期<b>−30</b><small>100 − 70</small></div><div class="good">结算后可用<b>40</b><small>新获得的积分保留</small></div><div>冻结余额<b>20</b><small>不参与本次扣减</small></div></div>
+<p class="sub">假设账户与流水一致、无历史结转，累计总积分原为 140，结算后为 110。明细均可展示时，明细合计为 60，实际可用为 40。</p>
+<h3>这次改了什么</h3>
+<table><thead><tr><th style="width:17%">判断项</th><th style="width:36%">原清理逻辑</th><th>项目 10 新逻辑</th></tr></thead><tbody>
+<tr><td>到期边界</td><td>执行时刻往前一年，包含等于。</td><td>上海时间本月 1 日零点往前一年，严格早于才入选。</td></tr>
+<tr><td>扣多少</td><td>按旧获取减旧消费计算，近期消费可能漏算。扣完等于零时旧更新条件不成立。</td><td>纳入全部在线非冻结流水及历史结转，只扣未结算旧获取的余量，允许扣至零。</td></tr>
+<tr><td>余额与流水</td><td>批量更新可用余额，旧获取改为过期负数。</td><td>同一会员事务核账、修复和扣分；新扣分单独累计，保留旧负数的账务影响。</td></tr>
+<tr><td>查看历史</td><td>查询在线明细。</td><td>符合条件的旧明细物理删除，按会员保留累计汇总。小程序在列表末尾追加“历史归档积分”。</td></tr>
+</tbody></table>
+<h3>会上需要确认的三项决定</h3>
+<div class="grid"><div class="box"><b>产品与运营 · 到期和展示</b><p>是否认可按月到期、退回积分不直接过期、冻结转可用后沿用原创建时间？是否接受仅展示归档净额？</p></div>
+<div class="box"><b>研发与运维 · 首次处理方式</b><p>确认首轮执行路径、维护窗口和停止写入的范围。确定归档后查单、退款、审计所需的原始明细保留期限。</p></div></div>
+<div class="alert"><b>上线前置条件 · 并发写入</b>　核实 LotteryMobileServiceImpl 抽奖扣发和 refundMemberIntegral 退款的整值写回风险。未能证明与归档任务并发安全时，先隔离写入并完成验证，再开放例行调度。</div>
+<footer><span>依据本地 test · a318033e5　｜　2026-12-28</span><span>方案与验收预期，未执行生产变更</span></footer>
+</section>
+<section id="logic">
+<div class="kicker">业务逻辑 <span>02 / 06</span></div>
+<h2>先确定哪些流水到期，再判断还剩多少</h2>
+<div class="flow">
+<div><b>1　筛选旧流水</b>按项目、分片、时间筛选，排除已删除和冻结流水。</div>
+<div><b>2　重算会员账</b>锁会员、锁候选流水。读取全时段流水和历史结转。</div>
+<div><b>3　分配可用余额</b>从最新入账往前分配，计算旧获取中尚未消耗的部分。</div>
+<div><b>4　结算并归档</b>实扣、累计、核对、删明细。同一会员批次一起提交或回滚。</div>
+</div>
+<div class="tip"><b>边界举例</b>　若在上海时间 2026-12-28 执行，截止点为 <b>2025-12-01 00:00:00</b>。2025-11-30 23:59:59 的获取入选，正好在截止点的获取保留至下一轮月度边界。月内重跑沿用同一截止点。</div>
+<h3>六类积分流水如何判断</h3>
+<div class="scroll"><table><thead><tr><th style="width:22%">points_type</th><th style="width:21%">核账时的作用</th><th>截止点以前的处理方式 · 定时任务</th></tr></thead>
+<tbody>
+<tr><td>1　获取 ≥ 0</td><td>计入可用净额</td><td>只有未结算部分参与分配。扣实际余量，整笔原值归档。已结算或余量为零时只归档。</td></tr>
+<tr><td>2　消耗 ≤ 0</td><td>抵减可用</td><td>按负值或零归档，本次不再扣消费额。</td></tr>
+<tr><td>3　旧过期 &lt; 0</td><td>抵减可用</td><td>保留原负数的影响，归档统计到 expired_points，不再重复扣减。</td></tr>
+<tr><td>4　冻结 ≥ 0</td><td>只计冻结余额</td><td>在线保留。解冻将类型改为 1，保留原创建时间。原时间若已到期，下次扫到时可参与结算。</td></tr>
+<tr><td>5　抽奖消耗 ≤ 0</td><td>抵减可用</td><td>与类型 2 一起汇总为消耗，归档原流水。</td></tr>
+<tr><td>6　退回 ≥ 0</td><td>计入可用并参与分配</td><td>退回本身不扣过期。只要还有余量就整条在线保留，用尽后方可归档。</td></tr>
+</tbody></table></div>
+<h3>扣减公式与三个账户字段</h3>
+<div class="box">
+<p><b>账本可用 A</b> ＝ 在线非冻结流水的带符号合计 ＋ 归档原始净额 − 新版累计实扣。无归档时两项按 0。</p>
+<p><b>单笔余量</b> ＝ min（本笔金额，max（0，A − 比本笔更新的入账合计））。入账只取未结算的获取与退回，同时间按流水 ID 大的优先保留。</p>
+<p><b>本批实扣 E</b> ＝ 本批截止点前、未结算的类型 1 余量之和。已结算的在线获取仍计净额，不再参与分配。</p>
+</div>
+<table><tbody>
+<tr><td>可用 <code>member_integral</code></td><td>先修复到 A，再减 E。账户实际变化 ＝ 可用修复差额 − E。</td></tr>
+<tr><td>冻结 <code>freeze_points</code></td><td>校正为在线类型 4 合计。可因账差修复而变化，过期本身不扣冻结。</td></tr>
+<tr><td>累计 <code>integral_frozen</code></td><td>实扣大于 0 时，原累计减 E，最低为 0。Java 扣减时空值按 0。实扣为 0 时不改累计。</td></tr>
+</tbody></table>
+<p class="sub">新实扣写入 expired_without_log_points，不新增类型 3 流水。账户核账按类型和金额计算，展示过滤另见第 03 页。</p>
+</section>
+<section id="examples">
+<div class="kicker">会员变化与测试预期 <span>03 / 06</span></div>
+<h2>会员账单推演</h2>
+<div class="sim">
+<label for="cost">调整消费分值<input id="cost" type="range" min="0" max="140" value="70"><output for="cost" id="costValue">70 分</output><button id="reset">重置</button></label>
+<p class="sub">沿用首页案例。旧获取 100，近期获取 40，冻结 20 另算。下图将 140 分拆为已消费、本次过期和最终可用。</p>
+<div class="bar" aria-hidden="true"><i style="background:#59748a;width:50%"></i><i style="background:#c86b25;width:21.43%"></i><i style="background:#008a75;width:28.57%"></i></div>
+<div class="keys"><span style="--key:#59748a">已消费<b id="spent">70</b></span><span style="--key:#c86b25">本次过期<b id="lost">30</b></span><span style="--key:#008a75">最终可用<b id="kept">40</b></span></div>
+<p aria-live="polite" id="result">可用 70 → 40，冻结 20 → 20，累计 140 → 110，明细合计 60。</p>
+</div>
+<h3>用 10 个场景核对结果</h3>
+<p class="sub">下表按定时任务整轮处理完毕推演，均为虚拟数据。“旧”指严格早于截止点，“新”指截止点及以后。默认无归档、无账差，余额均为可用积分。</p>
+<div class="scroll"><table><thead><tr><th style="width:18%">场景</th><th style="width:29%">按时间从旧到新</th><th style="width:12%">实扣</th><th>结果与判断依据</th></tr></thead><tbody>
+<tr><td>01 全部未用</td><td>旧获取 +100</td><td>100</td><td>100 → 0。若原累计只有 60，累计也只扣至 0。</td></tr>
+<tr><td>02 跨期消费</td><td>旧 +100，新 +40，消费 −70，冻结 +20</td><td>30</td><td>70 → 40。新获取保留 40，冻结仍为 20。</td></tr>
+<tr><td>03 旧分已用完</td><td>旧 +100，新 +40，消费 −120</td><td>0</td><td>20 → 20。旧获取仍归档，不能再扣新分。</td></tr>
+<tr><td>04 两笔旧获取</td><td>旧 +50，旧 +50，新消费 −20</td><td>80</td><td>80 → 0。较早那笔剩 30，较晚那笔剩 50。归档原净额 100，结转 20 抵消在线 −20。</td></tr>
+<tr><td>05 退回有余量</td><td>旧 +100，旧退回 +30，新抽奖 −110</td><td>0</td><td>20 → 20。退回剩 20，整笔 +30 在线，旧获取归档。若再用 20，退回可在后续扫描时归档。</td></tr>
+<tr><td>06 同一时间</td><td>旧获取 +50（ID 11），旧退回 +20（ID 12），新消费 −40</td><td>10</td><td>30 → 20。先保留 ID 12 的 20。两笔 ID 对调时，30 全归获取，实扣 30。</td></tr>
+<tr><td>07 历史过期</td><td>旧获取 +100，旧过期 −60，新抽奖 −10</td><td>30</td><td>30 → 0。历史已扣 60 只记一次，新扣 30 单列累计。</td></tr>
+<tr><td>08 已手工结算</td><td>在线旧 +80 已标记，归档净额 0，已实扣 80</td><td>0</td><td>0 → 0。定时归档 +80 后结转为 0，原记录删除，重复触发不再扣。</td></tr>
+<tr><td>09 先修账再扣</td><td>旧 +100，新 +40，消费 −70，冻结 +20；账户可用 65、冻结 15</td><td>30</td><td>无近期写入时，可用 65 → 70 → 40，冻结 15 → 20。若近 5 分钟有写入，定时任务暂缓，保留原值。</td></tr>
+<tr><td>10 账本异常</td><td>旧 +50，新消费 −70</td><td>暂缓</td><td>净额 −20 无法分配，账户和流水均不改，记录后复核。</td></tr>
+</tbody></table></div>
+<h3>为什么首页 40 分，明细却合计 60 分？</h3>
+<p>场景 02 中，假设除旧获取外的流水都在截止点后、状态均可见。归档展示为 100 − 30 ＝ 70。在线展示为 40 − 70 + 20 ＝ −10，因此明细合计为 60。</p>
+<div class="tip"><b>核对两个接口</b>　<code>getMemberAllPoints</code> 取会员可用 40，冻结另列。<code>getListByMemberId</code> 将状态非空且不等于 3 的可见流水相加，含冻结，再加归档展示净额减累计实扣。归档行存在时固定在末尾，ID 为 0。若有隐藏流水，两者差值还会受展示过滤影响。</div>
+</section>
+<section id="code">
+<div class="kicker">代码走读 · youdao-module-member-biz <span>04 / 06</span></div>
+<h2>三个入口，重点看会员事务</h2>
+<div class="scroll"><table><thead><tr><th style="width:19%">入口</th><th style="width:40%">调用路径</th><th>执行范围</th></tr></thead><tbody>
+<tr><td>新版定时</td><td><code>PointJob.archiveExpiredPoints</code> → <code>PointsArchiveServiceImpl.scheduled</code></td><td>固定 business_id = 10，COMBINED 合并处理，在会员事务内结算并归档。</td></tr>
+<tr><td>后台手工</td><td><code>GET /member/points-log/clearExpiredPoints/{businessId}</code> → JobServiceImpl.clearExpiredPointsManually → settleOnly → runManual</td><td>项目 10 校验当前业务上下文，SETTLE 只结算并标记 expire_settled_at，不删原流水。该 GET 会写账，不用于探活。</td></tr>
+<tr><td>旧版调度</td><td><code>clearExpiredPointsJobHandler</code> → JobServiceImpl.clearExpiredPoints</td><td>跳过项目 10。其他项目仍走旧逻辑，手工入口同样按项目分流。</td></tr>
+</tbody></table></div>
+<h3>定时任务调用顺序</h3>
+<div class="rail">
+<div><strong>校验窗口、拿锁、准备连接</strong><code>scheduled → requireSource → runNight</code>。上海时间 06:59:35 起不再启动新任务或会员事务，07:00 停止。定时与手工共用 Redisson 锁 <code>member:points:archive:executor</code>，拿不到即跳过。分片未就绪抛错。</div>
+<div><strong>10 张分表，两条工作线程</strong><code>runShard → candidates</code>。最多两个专用连接，单分表串行。按创建时间、流水 ID 升序，每页最多 200 条，页内按会员分组。同会员跨页会分次核账。</div>
+<div><strong>一个会员在本页的候选记录共用一次事务</strong><code>processNightMember → transact → process</code>。READ COMMITTED，事务超时 15 秒，语句最长 8 秒，行锁等待 3 秒。校验会员 ID 取模后，先 <code>lockAccount</code> 再 <code>lockEntries</code>，核对页内快照。</div>
+<div><strong>全量对账并作出决定</strong><code>reconcile → recentlyChanged → repairAccount</code>。非法类型、金额符号错误、非冻结记录缺时间、可用为负或超过可分配入账等均暂缓。可用或冻结有差额且会员或流水近 5 分钟有写入才暂缓，否则按账本修复。仅定时路径有这项近期写入保护。</div>
+<div><strong>实扣与归档</strong><code>recordExpiry → deduct</code> 仅在实扣大于 0 时执行，以预期可用余额和余额足够为更新条件。<code>Totals.summarize → archive</code> 累加会员汇总，校验条数和净额增量，再按精确 ID 物理删除并核对行数。异常回滚本次会员事务。</div>
+<div><strong>提交后推进断点</strong>锁冲突先退出事务，等 100 毫秒重试一次。仍冲突或会员暂缓时继续处理后续会员，本轮不再跨过该页保存进度。已提交数据保留；其他未处理的运行时异常可使本轮失败。</div>
+</div>
+<div class="tip"><b>断点与重复执行</b>　<code>member:points:archive:page:10:{截止日期}:{分表号}</code> 保存时间/ID 或 DONE，保留 45 天。无待重试且扫描结束才写 DONE。同月已完成的分表直接跳过，后补旧流水或后来解冻的旧积分可能等到下月。退回有余额属于正常保留。</div>
+<p class="sub">手工路径为单连接、最多 100 批，每批同一会员最多 100 条，约 5 分钟预算，使用内存游标；可重试异常减半重试一次。手工可修复余额，不能当作预览。</p>
+<footer><span>service/pointsLog/archive/</span><span>PointsArchiveServiceImpl · PointsArchiveStore · PointsArchiveLedger</span></footer>
+</section>
+<section id="rollout">
+<div class="kicker">发布计划 · 建议顺序 <span>05 / 06</span></div>
+<h2>先备份和预览，再开放扣分</h2>
+<div class="rail">
+<div><strong>测试环境演练　｜　研发、测试、DBA</strong>使用脱敏、接近生产规模的数据验证第 03 页案例，覆盖跨页大会员、重复触发、锁冲突、归档后退款和查单。测算索引耗时、峰值锁等待、临时空间与恢复耗时，确定放量阈值及负责人。</div>
+<div><strong>冻结变更窗口　｜　运维、业务</strong>仅停项目 10 的旧 <code>clearExpiredPointsJobHandler</code>，等执行结束，留存配置后下线该项目旧调度。关闭新调度及手工写入口，暂停同项目修复、解冻及并发积分写入，排空在途消息。先备份会员、原流水、已有归档、调度及配置，验证可恢复，首轮备份至少保留 30 天。</div>
+<div><strong>执行结构迁移　｜　DBA</strong>在实际 <code>db_master</code> 上核对库名、InnoDB 及 DDL 权限，执行 <code>sql/points_expire_archive.sql</code>。该脚本只建表、补列和索引。检查旧表兼容性、元数据锁及在线 DDL 支持；任一分表缺失或结构不符就暂停。</div>
+<div><strong>合并配置，发布会员服务　｜　研发、运维</strong>对照 <code>docs/member-points-expire-archive-nacos.example.yaml</code> 合并现有 ShardingSphere 规则，保留其他路由。滚动发布会员服务，确认所有实例加载新版本，核验三组表和查询接口。此时继续禁用写任务。</div>
+<div><strong>预览与签字　｜　DBA、产品、测试</strong>用独立、空闲、自动提交的连接执行 <code>sql/points_expire_first_run_preview.sql</code>。业务表只读，需临时表和存储过程权限。按 0–9 分表留存截止时间、候选与跳过人数、错分片、修复差额、预计实扣及归档条数。与样本逐笔核对，跨月须重新预览。</div>
+</div>
+<h3>首次历史数据处理 · 会上选定一种</h3>
+<div class="scroll"><table><thead><tr><th style="width:26%">执行方式</th><th>操作与提交范围</th><th style="width:32%">风险与放行条件</th></tr></thead><tbody>
+<tr><td>方案 A · 按会员<br>建议优先演练</td><td><code>sql/points_expire_first_run.sql</code><br>自动遍历十表，每页 100 条，逐会员核算、写入、复核并提交。</td><td>失败只回滚当前会员，保留已提交结果。核对 APPLIED、跳过明细及每表汇总。</td></tr>
+<tr><td>方案 B · 整分表</td><td><code>sql/points_expire_first_run_by_shard.sql</code><br>按 0–9 顺序执行，单段同一连接，每表一个事务。遇错立即停，在原连接回滚未提交段。</td><td>需停写、评估长事务和 undo。每表确认 COMMIT、异常为 0 且删除数等于计划数，前表提交不受后表失败影响。</td></tr>
+<tr><td>方案 C · 定时消化</td><td>不执行首次写入 SQL。预览确认后让新任务在窗口内分批处理，靠断点续跑。</td><td>须验证处理速度和可接受的延迟。首轮可能跨多次调度，跟踪实际完成分表数。</td></tr>
+</tbody></table></div>
+<div class="alert"><b>禁止并跑</b>　首次写入 SQL 没有 Java 任务的 Redis 互斥和近期写入保护。A、B 二选一或采用 C，不能把三者当作顺序步骤。累计字段为 NULL 且有实扣时，A 按 0 扣至 0，B 的减法仍会得到 NULL。上线前须统一口径。</div>
+<h3>恢复服务与例行调度　｜　运维、测试</h3>
+<p>完成首轮对账、解除并发风险后，按计划恢复业务写入，核实未重复消费消息。新建 <code>pointsExpireArchiveJobHandler</code>，参数留空，建议按上海时间 <code>0 0/5 2-6 * * ?</code> 每日 02:00–06:55 每 5 分钟触发。选择 C 时首轮就用此任务，勿重复配置。执行器时区、超时和阻塞策略需先核对。</p>
+</section>
+<section id="verify">
+<div class="kicker">上线验收与故障处理 <span>06 / 06</span></div>
+<h2>如何证明没有多扣、漏扣或重复归档</h2>
+<h3>发布前检查结构</h3>
+<table><thead><tr><th style="width:21%">检查范围</th><th>必须满足的条件</th></tr></thead><tbody>
+<tr><td>30 张物理分表</td><td><code>wx_member_0…9</code>、<code>points_log_0…9</code> 走 sharding_value，<code>points_log_archive_0…9</code> 走 shard_no。全部在 db_master，分表号为 member_id % 10，归档主键为项目 + 会员。</td></tr>
+<tr><td>30 项迁移字段</td><td>流水每表含 expire_settled_at；归档每表含 display_net_points 与 expired_without_log_points。核对 net_points 等完整表结构，不能只数列名。</td></tr>
+<tr><td>20 项流水索引</td><td>每张流水表都有 idx_points_archive_scan、idx_points_archive_member。核对实际列序与执行计划。检查日志无“积分归档分片检查失败”。</td></tr>
+</tbody></table>
+<h3>上线后对账 · 只读抽样</h3>
+<p>下面选取 0 号分表。将 <code>?</code> 绑定为同一测试会员 ID，其他分表同步替换三处表后缀和分片值。对已处理会员，预期两个差额均为 0。异常记录和空值需另查。</p>
+<pre>SELECT m.member_id,
+       m.member_integral - COALESCE(p.live,0) - COALESCE(a.net_points,0)
+         + COALESCE(a.expired_without_log_points,0) AS available_diff,
+       m.freeze_points - COALESCE(p.frozen,0) AS frozen_diff
+FROM wx_member_0 m
+LEFT JOIN (
+  SELECT member_id, SUM(IF(points_type=4,0,points_change)) AS live,
+         SUM(IF(points_type=4,points_change,0)) AS frozen
+  FROM points_log_0 WHERE business_id=10 AND sharding_value=0
+    AND deleted=0 AND member_id=? GROUP BY member_id
+) p ON p.member_id=m.member_id
+LEFT JOIN points_log_archive_0 a ON a.business_id=m.business_id
+  AND a.member_id=m.member_id AND a.shard_no=0
+WHERE m.business_id=10 AND m.sharding_value=0 AND m.deleted=0 AND m.member_id=?;</pre>
+<p class="sub">再对照备份验证累计变化、原流水减少条数 ＝ archived_count 增量、迁出净额 ＝ net_points 增量、实扣 ＝ expired_without_log_points 增量。相同输入复跑，上述增量均为零。对数期间排除其他业务写入。</p>
+<h3>首轮验收清单</h3>
+<div class="verify"><p class="sub">评审现场可勾选。仅当前页面有效，刷新后重置。</p><button id="clear">清空勾选</button></div>
+<div class="checks">
+<label><input type="checkbox">备份可恢复，确认维护窗口与写入隔离</label>
+<label><input type="checkbox">十表路由、迁移字段和索引全部就绪</label>
+<label><input type="checkbox">预览与实扣差异已解释，逐人核对修复额</label>
+<label><input type="checkbox">缺会员、错分片及异常账本均已跟进</label>
+<label><input type="checkbox">可用、冻结差额均为零，累计未扣成负数</label>
+<label><input type="checkbox">验证归档后明细、退款、查单和重复触发</label>
+<label><input type="checkbox">锁冲突与断点续跑通过，未出现重复扣分</label>
+<label><input type="checkbox">定时扫描完成 10/10，待重试批次归零</label>
+</div>
+<p class="sub screen" id="progress" aria-live="polite">已核对 0 / 8 项</p>
+<div class="alert"><b>暂停条件与恢复顺序</b>　发现多扣、出现不明账差、校验失败或锁等待超出演练阈值，立即停止后续触发并隔离写入，确认在途事务已结束。保存分表日志、断点与批次清单。“调用正常结束”也可能只是跳过或窗口结束。<br>
+<b>未提交</b>　确认事务回滚，排除原因后续跑。<b>已提交</b>　不能只回退代码或删除断点。按受影响会员和批次，从备份及变更记录恢复原流水、结算标记、归档累计和三个账户字段，保留其后合法交易。核对断点及账目后再恢复，勿直接重开旧任务。</div>
+<footer><span>评审结论　□ 通过　□ 有条件通过　□ 暂缓</span><span>负责人 __________　复核日期 __________</span></footer>
+</section>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+// 按先消耗旧积分的口径推演首页案例。
+function estimate(spent) {
+  const available = 140 - spent;
+  const expiry = Math.min(100, Math.max(0, available - 40));
+  return {available, expiry, kept:available - expiry, total:140 - expiry};
+}
+function renderCase() {
+  const n = Number(byId('cost').value);
+  const {available,expiry,kept,total} = estimate(n);
+  byId('costValue').textContent = n + ' 分';
+  byId('spent').textContent = n;
+  byId('lost').textContent = expiry;
+  byId('kept').textContent = kept;
+  document.querySelectorAll('.bar i').forEach((el,i)=>el.style.width = [n,expiry,kept][i]/140*100 + '%');
+  byId('result').textContent = '可用 ' + available + ' → ' + kept + '，冻结 20 → 20，累计 140 → ' + total + '，明细合计 ' + (kept+20) + '。';
+}
+byId('cost').addEventListener('input',renderCase);
+byId('reset').onclick=()=>{byId('cost').value=70;renderCase()};
+const items=Array.from(document.querySelectorAll('.checks input'));
+function updateProgress(){byId('progress').textContent='已核对 '+items.filter(el=>el.checked).length+' / '+items.length+' 项'}
+items.forEach(el=>el.onchange=updateProgress);
+byId('clear').onclick=()=>{items.forEach(el=>el.checked=false);updateProgress()};
+byId('print').onclick=()=>window.print();
+// 导航高亮当前位置。
+function markSection(){
+  const sections=Array.from(document.querySelectorAll('section'));
+  let section=sections.filter(el=>el.getBoundingClientRect().top<=120).pop() || sections[0];
+  if(window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-3) section=sections[sections.length-1];
+  document.querySelectorAll('nav a').forEach(el=>el.classList.toggle('active',el.hash==='#'+section.id));
+}
+window.addEventListener('scroll',markSection,{passive:true});
+markSection();renderCase();updateProgress();
+</script>
+</body>
+</html>
