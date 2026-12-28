@@ -1,0 +1,20 @@
+diff --git a/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java b/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java
+index f6d7b9364..3841ee335 100644
+--- a/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java
++++ b/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java
+@@ -76,3 +76,3 @@ public class PointsArchiveServiceImpl implements PointsArchiveService {
+         }
+-        LocalDateTime cutoff = start.toLocalDate().withDayOfMonth(1).minusYears(1).atStartOfDay();
++        LocalDateTime cutoff = PointsArchiveCutoff.forShanghaiTime(start);
+         try (DruidDataSource pool = createPool(archiveDataSource.requireSource(), WORKERS)) {
+@@ -127,3 +127,3 @@ public class PointsArchiveServiceImpl implements PointsArchiveService {
+         if (!now().isBefore(stop.minusSeconds(DRAIN_SECONDS))) return false;
+-        // 按项目、当月截止日期和分表保存进度，保留 45 天。DONE 表示本月该分表已扫描完成。
++        // 按项目、周期截止日期和分表保存进度，保留 45 天。DONE 表示本周期该分表已扫描完成。
+         RBucket<String> checkpoint = redisson.getBucket("member:points:archive:page:"
+@@ -237,4 +237,3 @@ public class PointsArchiveServiceImpl implements PointsArchiveService {
+         long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(5);
+-        LocalDateTime cutoff = LocalDateTime.now(SHANGHAI).toLocalDate().withDayOfMonth(1)
+-                .atStartOfDay().minusYears(1);
++        LocalDateTime cutoff = PointsArchiveCutoff.forShanghaiTime(now());
+         ArrayDeque<Work> work = new ArrayDeque<>();

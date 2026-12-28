@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>积分过期结算与历史归档</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --page: #f2f5f7;
+      --surface: #fff;
+      --text: #132530;
+      --muted: #455c6a;
+      --line: #cbd8de;
+      --blue: #225e88;
+      --blue-bg: #eaf4fb;
+      --green: #126258;
+      --green-bg: #e9f6f1;
+      --amber: #81430d;
+      --amber-bg: #fff5e4;
+      font-family: Inter, "Microsoft YaHei UI", "Noto Sans SC", "PingFang SC", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--page); color: var(--text); line-height: 1.65; }
+    a { color: inherit; text-underline-offset: .25em; }
+    a:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; border-radius: 4px; }
+    h1, h2, h3, p { margin: 0; }
+    code { font-family: "IBM Plex Mono", Consolas, monospace; font-size: .92em; overflow-wrap: anywhere; }
+
+    header { background: #12303d; color: #f7fbfd; }
+    .wrap { width: min(1080px, calc(100% - 48px)); margin-inline: auto; }
+    .hero { padding-block: clamp(40px, 7vw, 86px) 34px; }
+    .context { color: #b8dbe0; font-size: .84rem; font-weight: 600; letter-spacing: .1em; }
+    h1 { margin-block: 8px; font-size: clamp(1.8rem, 5vw, 3.4rem); line-height: 1.2; letter-spacing: -.035em; }
+    .intro { max-width: 680px; color: #deedf2; }
+    .links { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 23px; font-size: .92rem; }
+    .links a { color: #bce6df; }
+    main { padding-block: 34px 55px; }
+
+    .diagram {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 19px;
+      padding: clamp(18px, 4.5vw, 43px);
+      box-shadow: 0 8px 24px #102d3d09;
+    }
+    .phase-title { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; font-size: 1.08rem; }
+    .phase-title::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+    .phase-title span { color: var(--blue); }
+    #archive .phase-title span { color: var(--green); }
+    .row { display: grid; grid-template-columns: minmax(0, 1fr) 65px minmax(0, 285px); align-items: center; }
+    .node { grid-column: 1; padding: 17px 20px; border: 1px solid var(--line); border-radius: 12px; }
+    .node h3, .aside h3 { font-size: 1rem; line-height: 1.45; }
+    .node p, .aside p { margin-top: 5px; color: var(--muted); font-size: .91rem; }
+    .node.decision { background: var(--blue-bg); border-color: #b4d1e5; }
+    .node.transaction { background: var(--green-bg); border-color: #b1d7cc; }
+    .node.start { background: #f5f8fa; }
+    .node.finish { background: #145e54; color: #fff; border-color: #145e54; }
+    .node.finish p { color: #e5f9f2; }
+    .small-steps { margin: 7px 0 0; padding-left: 1.2em; color: var(--muted); font-size: .91rem; }
+    .small-steps li + li { margin-top: 2px; }
+    .aside { grid-column: 3; background: var(--amber-bg); border: 1px solid #ead2ac; border-radius: 12px; padding: 13px 15px; }
+    .aside h3 { color: var(--amber); }
+
+    .connector { display: grid; grid-template-columns: minmax(0, 1fr) 65px minmax(0, 285px); }
+    .down { width: 2px; height: 32px; background: var(--line); justify-self: center; position: relative; }
+    .down::after { position: absolute; bottom: 1px; left: -3px; width: 6px; height: 6px; border: solid var(--line); border-width: 0 2px 2px 0; transform: rotate(45deg); content: ""; }
+    .down span { display: block; position: absolute; top: 5px; left: 10px; white-space: nowrap; color: var(--green); font-size: .76rem; font-weight: 700; }
+    .side-arrow { position: relative; color: var(--amber); font-size: .74rem; font-weight: 700; text-align: center; padding-bottom: 8px; }
+    .side-arrow::before { content: ""; position: absolute; top: 100%; left: 0; right: 3px; border-top: 2px solid #d7b982; }
+    .side-arrow::after { content: ""; position: absolute; top: calc(100% - 3px); right: 3px; width: 6px; height: 6px; border: solid #d7b982; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+
+    .references { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 20px; }
+    .references article { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+    .references h2 { font-size: 1rem; }
+    .references p, .references ul { color: var(--muted); font-size: .91rem; margin: 7px 0 0; }
+    .references ul { padding-left: 1.2em; }
+    .references li + li { margin-top: 5px; }
+    .formula { padding: 10px 12px; border-radius: 8px; background: var(--green-bg); color: var(--green) !important; font-weight: 650; }
+    .spec { margin-top: 24px; padding: clamp(18px, 4vw, 34px); background: var(--surface); border: 1px solid var(--line); border-radius: 15px; }
+    .spec > p, .spec > ul { margin: 9px 0 0; }
+    .spec ul { padding-left: 1.35em; }
+    .spec li + li { margin-top: 5px; }
+    .table-scroll { margin: 13px 0; overflow-x: auto; }
+    .table-scroll:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: .9rem; }
+    th, td { padding: 8px 10px; vertical-align: top; border-bottom: 1px solid var(--line); }
+    thead th { background: var(--blue-bg); color: var(--blue); }
+    tbody th { font-weight: 550; }
+    .fields th:nth-child(2), .fields td:nth-child(2) { white-space: nowrap; }
+    .fields tbody th { min-width: 150px; }
+    .fields td:last-child { min-width: 170px; }
+    details { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; padding: 12px 15px; }
+    details summary { cursor: pointer; font-weight: 650; color: var(--blue); }
+    details p { margin-top: 8px; }
+    .note { padding: 12px 15px; border-left: 3px solid #d7b982; background: var(--amber-bg); }
+    @media (max-width: 760px) {
+      .wrap { width: min(calc(100% - 28px), 1080px); }
+      .row, .connector, .references { grid-template-columns: 1fr; }
+      .aside, .side-arrow { grid-column: 1; }
+      .side-arrow { text-align: left; padding: 6px 0 4px 12px; }
+      .side-arrow::before, .side-arrow::after { display: none; }
+      .aside { margin-left: 12px; }
+      .branch .node { padding-inline: 16px; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    @media print {
+      body, header { background: white; color: #17252d; }
+      .context, .intro { color: #455c6a; }
+      .hero, main { padding: 0; }
+      .links { display: none; }
+      .wrap { width: 100%; }
+      .diagram { border: 0; box-shadow: none; padding-inline: 0; }
+      .node, .aside, .references article { break-inside: avoid; }
+      .spec { padding-inline: 0; border: 0; }
+      .table-scroll { overflow: visible; }
+      tr { break-inside: avoid; }
+      .node.finish { color: #145e54; background: white; }
+      .node.finish p { color: #455c6a; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap hero">
+      <p class="context">会员积分 · 月度定时任务 · 0–9 分表</p>
+      <h1>积分过期结算与历史归档</h1>
+      <p class="intro">每月先结算过期积分，再把超过一年的已结清流水归档到对应分表。每个项目下，每位会员只保留一条累计归档记录，供后续余额核对。</p>
+      <nav class="links" aria-label="流程导航">
+        <a href="#settle">过期结算</a>
+        <a href="#archive">归档与删除</a>
+        <a href="#monthly">月度执行与留档</a>
+        <a href="#tables">留档表字段</a>
+        <a href="#lookup">查询与补偿</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="diagram" aria-label="先结算过期积分，再归档并删除旧流水的流程图">
+      <section id="settle" class="phase" aria-labelledby="settle-title">
+        <h2 id="settle-title" class="phase-title"><span>过期结算</span></h2>
+        <div class="row">
+          <article class="node start">
+            <h3>开始本轮任务</h3>
+            <p>按项目和分表筛选待处理流水。本月的归档截止时间取上海时间最近已到的 28 日零点减一年。</p>
+          </article>
+        </div>
+        <div class="connector" aria-hidden="true"><div class="down"></div></div>
+        <div class="row branch">
+          <article class="node decision">
+            <h3>到期流水是否可以结算？</h3>
+            <p>按确认后的消费抵扣规则计算未使用余额，核对退款和源流水的结算标记。</p>
+          </article>
+          <div class="side-arrow">暂不能</div>
+          <aside class="aside">
+            <h3>保留在线，等待结清</h3>
+            <p>冻结流水保留在线。退回积分仍有余额或会员对账不一致时，暂缓归档。</p>
+          </aside>
+        </div>
+        <div class="connector" aria-hidden="true"><div class="down"><span>可以结算</span></div></div>
+        <div class="row">
+          <article class="node">
+            <h3>按会员提交过期结算</h3>
+            <ul class="small-steps">
+              <li>锁定会员余额和原获取流水，检查该原流水是否已结算。</li>
+              <li>扣实际过期积分，归档行累加实际扣减额。</li>
+              <li>原流水标记已结算，连同余额及无流水过期累计额一起提交。已用完时只标记零额结算。</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <div class="connector" aria-hidden="true"><div class="down"><span>分表结算完成</span></div></div>
+
+      <section id="archive" class="phase" aria-labelledby="archive-title">
+        <h2 id="archive-title" class="phase-title"><span>归档与删除</span></h2>
+        <div class="row">
+          <article class="node">
+            <h3>锁定一批已结清的旧流水</h3>
+            <p>只选超过一年且符合积分归档条件的数据，记录精确流水 ID。原获取金额完整归档。</p>
+          </article>
+        </div>
+        <div class="connector" aria-hidden="true"><div class="down"></div></div>
+        <div class="row">
+          <article class="node transaction">
+            <h3>累加到会员的归档记录</h3>
+            <p>按项目、会员汇总本批流水的条数和积分变动，写入同编号的归档分表。首次归档时插入一行，之后每个批次和每月任务都更新这一行。</p>
+          </article>
+        </div>
+        <div class="connector" aria-hidden="true"><div class="down"></div></div>
+        <div class="row branch">
+          <article class="node decision">
+            <h3>汇总增加的条数和净额是否一致？</h3>
+            <p>逐会员把汇总的本批增量与锁定的源流水核对。核对通过后按同一组精确流水 ID 删除。</p>
+          </article>
+          <div class="side-arrow">校验失败</div>
+          <aside class="aside">
+            <h3>回滚本批归档</h3>
+            <p>撤回本批数据库变更。重试重新查库，根据源流水状态跳过已提交的数据。</p>
+          </aside>
+        </div>
+        <div class="connector" aria-hidden="true"><div class="down"><span>校验通过</span></div></div>
+        <div class="row">
+          <article class="node finish">
+            <h3>按精确流水 ID 删除并提交</h3>
+            <p>核对删除行数，归档和删除在同一数据库事务提交。下次触发重新筛选待处理流水。</p>
+          </article>
+        </div>
+      </section>
+    </div>
+
+
+    <section id="monthly" class="spec" aria-labelledby="monthly-title">
+      <h2 id="monthly-title">月度执行与留档</h2>
+      <ul>
+        <li><strong>按月确定清理范围。</strong> 每次触发按 0–9 分表筛选，归档条件为 <code>create_time &lt; cutoff_at</code>，其中 <code>cutoff_at</code> 为上海时间最近已到的 28 日零点减一年。</li>
+        <li><strong>每次触发分多批提交。</strong> 每个分表先结算、再归档。失败数据按流水现状重新判断，暂缓处理的流水可能在后续调度再次扫描。</li>
+        <li><strong>每个项目下的每位会员只存一行。</strong> 每批按会员汇总实际归档的条数、获取、消耗、过期、退回及有符号净额，再加到累计值上。首次扣除过期积分或归档明细时建行。</li>
+      </ul>
+      <div class="table-scroll" role="region" aria-label="归档分表的用途" tabindex="0">
+        <table>
+          <thead><tr><th scope="col">存储位置</th><th scope="col">保存内容</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>points_log_archive_0</code> 至 <code>points_log_archive_9</code></th><td>与源流水 0–9 分表一一对应。一个项目下每位会员在对应分表保存一行累计条数和积分金额。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">归档存储使用一张主表和 10 张物理分表。每个 <code>points_log_N</code> 归档到同编号的 <code>points_log_archive_N</code>。当前任务使用 ShardingSphere 的 <code>db_master</code>，归档和删除在同一物理库提交。</p>
+      <p>例如 2026 年 11 月 28 日 02:00 启动，归档截止为 2025 年 11 月 28 日 00:00。本轮迁出的合格流水累加到对应会员的现有记录里，符合条件的历史积压也一并计入。没有可清理流水时，分表任务记录完成和 0 条结果。</p>
+    </section>
+
+    <section id="tables" class="spec" aria-labelledby="tables-title">
+      <h2 id="tables-title">归档分表字段</h2>
+      <p>斜线并列的字段分别建列。积分净额保留正负号，汇总积分列使用较宽精度。</p>
+      <details open>
+        <summary>会员累计积分汇总 · points_log_archive_0 至 points_log_archive_9</summary>
+      <div class="table-scroll" role="region" aria-label="会员累计积分汇总字段" tabindex="0">
+        <table class="fields">
+          <thead><tr><th scope="col">字段</th><th scope="col">建议类型</th><th scope="col">用途</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>business_id / member_id</code></th><td>BIGINT / BIGINT</td><td>项目和会员编号，联合主键。</td></tr>
+            <tr><th scope="row"><code>shard_no</code></th><td>TINYINT</td><td>会员归属的源分表号。路由异常的记录延后核实。</td></tr>
+            <tr><th scope="row"><code>archived_count</code></th><td>BIGINT</td><td>这个会员历次实际归档的原流水累计条数。</td></tr>
+            <tr><th scope="row"><code>earned_points / spent_points / expired_points / refund_points</code></th><td>DECIMAL(38,0)</td><td>已归档流水中的获取、消耗、过期和积分退回，分类金额以正数展示。</td></tr>
+            <tr><th scope="row"><code>expired_without_log_points</code></th><td>DECIMAL(38,0)</td><td>新版已实际扣除的过期积分。</td></tr>
+            <tr><th scope="row"><code>other_net_points / net_points</code></th><td>DECIMAL(38,0)</td><td>其他类型的有符号净额、全部归档流水计入可用积分的有符号净额。</td></tr>
+            <tr><th scope="row"><code>first_source_time / last_source_time</code></th><td>DATETIME</td><td>已归档原流水的最早和最晚创建时间。每次累加同时更新时间范围。</td></tr>
+            <tr><th scope="row"><code>created_at / updated_at</code></th><td>DATETIME</td><td>首次留档与最近一次合并批次的时间。</td></tr>
+          </tbody>
+        </table>
+      </div>
+        <p><strong>每张分表主键</strong> <code>(business_id, member_id)</code>。首次插入本批汇总，之后以原累计值加本批增量。对账时按会员路由读取对应分表这一行的 <code>net_points</code>，未产生归档行时按 0 计算。</p>
+        <p><strong>统计时点</strong> 只有实际归档并删除的流水计入累计值。无流水过期额在扣减账户时累计。</p>
+      </details>
+      <details open>
+        <summary>重试和执行日志</summary>
+        <p>扣会员余额、累计无流水过期额和标记原流水在一个数据库事务内。累计归档和精确删除源流水也在一个数据库事务内。下次触发根据原流水的结算标记或删除状态跳过已处理数据，本次处理计数和失败信息写入 XXL-JOB 日志。</p>
+      </details>
+    </section>
+
+    <section id="lookup" class="references" aria-label="留档及对账">
+      <article>
+        <h2>留档记录</h2>
+        <ul>
+          <li>会员累计汇总记录历次归档的流水条数、分类积分和净额。</li>
+          <li>逐笔结算状态记录在尚在线的原流水，归档行记录实际扣减总额。</li>
+          <li>月度任务记录每个分表的归档条数、净额和进度。</li>
+        </ul>
+      </article>
+      <article>
+        <h2>查账与补偿</h2>
+        <p class="formula">预期可用积分 = 历史归档有效净额 + 在线有效非冻结流水净额 − 无流水过期累计额</p>
+        <p>按会员路由定位源流水分表及同编号的归档分表，在同一数据快照内按项目和会员读取两边。公式以流水历史完整且线上线下口径一致为前提。存在历史缺口时先核定期初差额，再做补偿。</p>
+        <p>累计汇总用于核对会员当前余额。要追查某个月份或某一笔历史订单的积分差异，需要结合订单系统或已有的历史明细存档。</p>
+      </article>
+    </section>
+
+    <section class="spec" aria-labelledby="example-title">
+      <h2 id="example-title">会员累计留档示例</h2>
+      <p>旧积分两笔各 50，近期消费 20。先花最早的一笔，原流水的实扣额分别为 30 和 50。账户扣 80，归档保留获得总额 100。后台对账为 100 − 80 − 20 = 0。</p>
+      <p>项目 10 小程序按近一年实际展示明细汇总，本例仅展示消费 -20。</p>
+      <p class="note"><strong>历史流水口径。</strong> 到期按原始创建时间计算。旧过期扣分即使缺少来源 ID，也按原负数参与对账。结算时同步扣减可用积分和累计总积分，最低为 0。仍有余额的退回流水保留在线。</p>
+    </section>
+  </main>
+</body>
+</html>

@@ -78,7 +78,7 @@ table,.keys{font-size:9pt;line-height:1.48}td,th{padding:6px 7px}tr,.box,.tip,.a
 <p class="sub">假设账户与流水一致、无历史结转，累计总积分原为 140，结算后为 110。明细均可展示时，明细合计为 60，实际可用为 40。</p>
 <h3>这次改了什么</h3>
 <table><thead><tr><th style="width:17%">判断项</th><th style="width:36%">原清理逻辑</th><th>项目 10 新逻辑</th></tr></thead><tbody>
-<tr><td>到期边界</td><td>执行时刻往前一年，包含等于。</td><td>上海时间本月 1 日零点往前一年，严格早于才入选。</td></tr>
+<tr><td>到期边界</td><td>执行时刻往前一年，包含等于。</td><td>上海时间每月 28 日零点切换周期，严格早于上年对应的 28 日零点才入选。</td></tr>
 <tr><td>扣多少</td><td>按旧获取减旧消费计算，近期消费可能漏算。扣完等于零时旧更新条件不成立。</td><td>纳入全部在线非冻结流水及历史结转，只扣未结算旧获取的余量，允许扣至零。</td></tr>
 <tr><td>余额与流水</td><td>批量更新可用余额，旧获取改为过期负数。</td><td>同一会员事务核账、修复和扣分；新扣分单独累计，保留旧负数的账务影响。</td></tr>
 <tr><td>查看历史</td><td>查询在线明细。</td><td>符合条件的旧明细物理删除，按会员保留累计汇总。小程序在列表末尾追加“历史归档积分”。</td></tr>
@@ -87,7 +87,7 @@ table,.keys{font-size:9pt;line-height:1.48}td,th{padding:6px 7px}tr,.box,.tip,.a
 <div class="grid"><div class="box"><b>产品与运营 · 到期和展示</b><p>是否认可按月到期、退回积分不直接过期、冻结转可用后沿用原创建时间？是否接受仅展示归档净额？</p></div>
 <div class="box"><b>研发与运维 · 首次处理方式</b><p>确认首轮执行路径、维护窗口和停止写入的范围。确定归档后查单、退款、审计所需的原始明细保留期限。</p></div></div>
 <div class="alert"><b>上线前置条件 · 并发写入</b>　核实 LotteryMobileServiceImpl 抽奖扣发和 refundMemberIntegral 退款的整值写回风险。未能证明与归档任务并发安全时，先隔离写入并完成验证，再开放例行调度。</div>
-<footer><span>依据本地 test · a318033e5　｜　2026-12-28</span><span>方案与验收预期，未执行生产变更</span></footer>
+<footer><span>原实现 feature/points_1123 → test　｜　28 日规则变更评审</span><span>方案与验收预期，未执行生产变更</span></footer>
 </section>
 <section id="logic">
 <div class="kicker">业务逻辑 <span>02 / 06</span></div>
@@ -98,7 +98,7 @@ table,.keys{font-size:9pt;line-height:1.48}td,th{padding:6px 7px}tr,.box,.tip,.a
 <div><b>3　分配可用余额</b>从最新入账往前分配，计算旧获取中尚未消耗的部分。</div>
 <div><b>4　结算并归档</b>实扣、累计、核对、删明细。同一会员批次一起提交或回滚。</div>
 </div>
-<div class="tip"><b>边界举例</b>　若在上海时间 2026-12-28 执行，截止点为 <b>2025-12-01 00:00:00</b>。2025-11-30 23:59:59 的获取入选，正好在截止点的获取保留至下一轮月度边界。月内重跑沿用同一截止点。</div>
+<div class="tip"><b>每月 28 日结算</b>　上海时间 2026-12-28 02:00 执行，截止点为 <b>2025-12-28 00:00:00</b>。2025-12-27 23:59:59 入选，2025-12-28 00:00:00 及之后保留。<br>定时、手工和首次清理 SQL 均取最近已到的 28 日零点再减一年。2027-01-27 补跑仍用上面的截止点，到 2027-01-28 才切换为 2026-01-28 00:00:00。</div>
 <h3>六类积分流水如何判断</h3>
 <div class="scroll"><table><thead><tr><th style="width:22%">points_type</th><th style="width:21%">核账时的作用</th><th>截止点以前的处理方式 · 定时任务</th></tr></thead>
 <tbody>
@@ -160,14 +160,14 @@ table,.keys{font-size:9pt;line-height:1.48}td,th{padding:6px 7px}tr,.box,.tip,.a
 </tbody></table></div>
 <h3>定时任务调用顺序</h3>
 <div class="rail">
-<div><strong>校验窗口、拿锁、准备连接</strong><code>scheduled → requireSource → runNight</code>。上海时间 06:59:35 起不再启动新任务或会员事务，07:00 停止。定时与手工共用 Redisson 锁 <code>member:points:archive:executor</code>，拿不到即跳过。分片未就绪抛错。</div>
+<div><strong>校验窗口、拿锁、准备连接</strong><code>scheduled → requireSource → runNight</code>。定时和手工共用 <code>PointsArchiveCutoff.forShanghaiTime</code>。上海时间 06:59:35 起不再启动新任务或会员事务，07:00 停止。定时与手工共用 Redisson 锁 <code>member:points:archive:executor</code>，拿不到即跳过。分片未就绪抛错。</div>
 <div><strong>10 张分表，两条工作线程</strong><code>runShard → candidates</code>。最多两个专用连接，单分表串行。按创建时间、流水 ID 升序，每页最多 200 条，页内按会员分组。同会员跨页会分次核账。</div>
 <div><strong>一个会员在本页的候选记录共用一次事务</strong><code>processNightMember → transact → process</code>。READ COMMITTED，事务超时 15 秒，语句最长 8 秒，行锁等待 3 秒。校验会员 ID 取模后，先 <code>lockAccount</code> 再 <code>lockEntries</code>，核对页内快照。</div>
 <div><strong>全量对账并作出决定</strong><code>reconcile → recentlyChanged → repairAccount</code>。非法类型、金额符号错误、非冻结记录缺时间、可用为负或超过可分配入账等均暂缓。可用或冻结有差额且会员或流水近 5 分钟有写入才暂缓，否则按账本修复。仅定时路径有这项近期写入保护。</div>
 <div><strong>实扣与归档</strong><code>recordExpiry → deduct</code> 仅在实扣大于 0 时执行，以预期可用余额和余额足够为更新条件。<code>Totals.summarize → archive</code> 累加会员汇总，校验条数和净额增量，再按精确 ID 物理删除并核对行数。异常回滚本次会员事务。</div>
 <div><strong>提交后推进断点</strong>锁冲突先退出事务，等 100 毫秒重试一次。仍冲突或会员暂缓时继续处理后续会员，本轮不再跨过该页保存进度。已提交数据保留；其他未处理的运行时异常可使本轮失败。</div>
 </div>
-<div class="tip"><b>断点与重复执行</b>　<code>member:points:archive:page:10:{截止日期}:{分表号}</code> 保存时间/ID 或 DONE，保留 45 天。无待重试且扫描结束才写 DONE。同月已完成的分表直接跳过，后补旧流水或后来解冻的旧积分可能等到下月。退回有余额属于正常保留。</div>
+<div class="tip"><b>断点与重复执行</b>　<code>member:points:archive:page:10:{截止日期}:{分表号}</code> 保存时间/ID 或 DONE，保留 45 天。无待重试且扫描结束才写 DONE。同一周期已完成的分表直接跳过，后补或解冻的旧积分可能等到下个 28 日。退回有余额属于正常保留。</div>
 <p class="sub">手工路径为单连接、最多 100 批，每批同一会员最多 100 条，约 5 分钟预算，使用内存游标；可重试异常减半重试一次。手工可修复余额，不能当作预览。</p>
 <footer><span>service/pointsLog/archive/</span><span>PointsArchiveServiceImpl · PointsArchiveStore · PointsArchiveLedger</span></footer>
 </section>
@@ -179,7 +179,7 @@ table,.keys{font-size:9pt;line-height:1.48}td,th{padding:6px 7px}tr,.box,.tip,.a
 <div><strong>冻结变更窗口　｜　运维、业务</strong>仅停项目 10 的旧 <code>clearExpiredPointsJobHandler</code>，等执行结束，留存配置后下线该项目旧调度。关闭新调度及手工写入口，暂停同项目修复、解冻及并发积分写入，排空在途消息。先备份会员、原流水、已有归档、调度及配置，验证可恢复，首轮备份至少保留 30 天。</div>
 <div><strong>执行结构迁移　｜　DBA</strong>在实际 <code>db_master</code> 上核对库名、InnoDB 及 DDL 权限，执行 <code>sql/points_expire_archive.sql</code>。该脚本只建表、补列和索引。检查旧表兼容性、元数据锁及在线 DDL 支持；任一分表缺失或结构不符就暂停。</div>
 <div><strong>合并配置，发布会员服务　｜　研发、运维</strong>对照 <code>docs/member-points-expire-archive-nacos.example.yaml</code> 合并现有 ShardingSphere 规则，保留其他路由。滚动发布会员服务，确认所有实例加载新版本，核验三组表和查询接口。此时继续禁用写任务。</div>
-<div><strong>预览与签字　｜　DBA、产品、测试</strong>用独立、空闲、自动提交的连接执行 <code>sql/points_expire_first_run_preview.sql</code>。业务表只读，需临时表和存储过程权限。按 0–9 分表留存截止时间、候选与跳过人数、错分片、修复差额、预计实扣及归档条数。与样本逐笔核对，跨月须重新预览。</div>
+<div><strong>预览与签字　｜　DBA、产品、测试</strong>用独立、空闲、自动提交的连接执行 <code>sql/points_expire_first_run_preview.sql</code>。业务表只读，需临时表和存储过程权限。按 0–9 分表留存截止时间、候选与跳过人数、错分片、修复差额、预计实扣及归档条数。若预览后跨过 28 日零点，须重新预览。单独跑分表请用新连接。</div>
 </div>
 <h3>首次历史数据处理 · 会上选定一种</h3>
 <div class="scroll"><table><thead><tr><th style="width:26%">执行方式</th><th>操作与提交范围</th><th style="width:32%">风险与放行条件</th></tr></thead><tbody>
@@ -189,7 +189,7 @@ table,.keys{font-size:9pt;line-height:1.48}td,th{padding:6px 7px}tr,.box,.tip,.a
 </tbody></table></div>
 <div class="alert"><b>禁止并跑</b>　首次写入 SQL 没有 Java 任务的 Redis 互斥和近期写入保护。A、B 二选一或采用 C，不能把三者当作顺序步骤。累计字段为 NULL 且有实扣时，A 按 0 扣至 0，B 的减法仍会得到 NULL。上线前须统一口径。</div>
 <h3>恢复服务与例行调度　｜　运维、测试</h3>
-<p>完成首轮对账、解除并发风险后，按计划恢复业务写入，核实未重复消费消息。新建 <code>pointsExpireArchiveJobHandler</code>，参数留空，建议按上海时间 <code>0 0/5 2-6 * * ?</code> 每日 02:00–06:55 每 5 分钟触发。选择 C 时首轮就用此任务，勿重复配置。执行器时区、超时和阻塞策略需先核对。</p>
+<p>完成首轮对账、解除并发风险后，按计划恢复业务写入，核实未重复消费消息。新建 <code>pointsExpireArchiveJobHandler</code>，参数留空，建议配置 <code>0 0/5 2-6 28 * ?</code>，上海时间每月 28 日 02:00–06:55 每 5 分钟触发。确认调度时区、超时和阻塞策略。若 07:00 仍有积压，排查后在下个窗口补触发同一任务，避免等到下月。</p>
 </section>
 <section id="verify">
 <div class="kicker">上线验收与故障处理 <span>06 / 06</span></div>
