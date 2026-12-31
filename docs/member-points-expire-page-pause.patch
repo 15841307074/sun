@@ -1,0 +1,87 @@
+diff --git a/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java b/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java
+index a962e9092..d1a0b3eb5 100644
+--- a/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java
++++ b/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java
+@@ -52,6 +52,12 @@ public class PointsArchiveServiceImpl implements PointsArchiveService {
+     /** 只配置已确认每次扣 20 分的历史抽奖设置 ID，空配置不自动改账。 */
+     @Value("${member.points.archive.legacy-debit-activity-ids:}")
+     private String legacyDebitActivityIds = "";
++    /** 定时归档每页结束暂停 0～1000 毫秒，0 表示不暂停。 */
++    @Value("${member.points.archive.page-pause-millis:50}")
++    private int pagePauseMillis = 50;
++    /** 每次调度的运行秒数，0 表示仅受每日截止时间限制。 */
++    @Value("${member.points.archive.max-duration-seconds:0}")
++    private int maxDurationSeconds;
+ 
+     /** 每轮只解析一次完整活动 ID，配置错误时保留正常过期任务。 */
+     static Set<Long> legacyActivities(String raw) {
+@@ -78,7 +84,7 @@ public class PointsArchiveServiceImpl implements PointsArchiveService {
+     private static final int MAX_BATCHES = 100;
+     /** 定时任务分片广播时，最多参与分表处理的 Pod 数量。 */
+     private static final int MAX_PODS = 8;
+-    /** 定时任务在 07:00 前预留的收尾秒数，也用于限制等待工作线程退出的时间。 */
++    /** 定时任务在截止前预留的收尾秒数，也用于限制等待工作线程退出的时间。 */
+     private static final int DRAIN_SECONDS = 25;
+     private static final String MODE_LOCK = "member:points:archive:executor:mode";
+ 
+@@ -100,11 +106,25 @@ public class PointsArchiveServiceImpl implements PointsArchiveService {
+                 .filter(shard -> shard % workers == index).boxed().toList();
+     }
+ 
++    /** 同一 Pod 的所有分表共用本次时限，最晚执行到上海时间 07:00。 */
++    LocalDateTime scheduledStop(LocalDateTime start) {
++        LocalDateTime dailyStop = start.toLocalDate().atTime(7, 0);
++        if (maxDurationSeconds == 0) return dailyStop;
++        if (maxDurationSeconds <= DRAIN_SECONDS) {
++            throw new IllegalArgumentException("积分归档 max-duration-seconds 必须为 0 或大于收尾秒数 " + DRAIN_SECONDS);
++        }
++        LocalDateTime limit = start.plusSeconds(maxDurationSeconds);
++        return limit.isBefore(dailyStop) ? limit : dailyStop;
++    }
++
+     /** 定时任务共享读锁，手工结算独占写锁。单实例保留原来的两个工作线程。 */
+     @Override
+     public void scheduled() {
++        if (pagePauseMillis < 0 || pagePauseMillis > 1000) {
++            throw new IllegalArgumentException("积分归档 page-pause-millis 必须在 0～1000 之间");
++        }
+         LocalDateTime start = now();
+-        LocalDateTime stop = start.toLocalDate().atTime(7, 0);
++        LocalDateTime stop = scheduledStop(start);
+         if (!start.isBefore(stop.minusSeconds(DRAIN_SECONDS))) {
+             logExecution(Level.INFO, "积分归档已进入07:00停止窗口，本次不启动");
+             return;
+@@ -118,8 +138,8 @@ public class PointsArchiveServiceImpl implements PointsArchiveService {
+         }
+         List<Integer> shards = assignedShards(index, total);
+         int workers = total == 1 ? 2 : 1;
+-        logExecution(Level.INFO, "积分归档分片分配，分片索引={}，分片总数={}，本Pod分表={}，工作线程={}",
+-                index, total, shards, shards.isEmpty() ? 0 : workers);
++        logExecution(Level.INFO, "积分归档分片分配，分片索引={}，分片总数={}，本Pod分表={}，工作线程={}，截止时间={}，每页暂停毫秒={}",
++                index, total, shards, shards.isEmpty() ? 0 : workers, stop, pagePauseMillis);
+         if (shards.isEmpty()) return;
+         RLock lock = redisson.getReadWriteLock(MODE_LOCK).readLock();
+         if (!lock.tryLock()) {
+@@ -272,8 +292,13 @@ public class PointsArchiveServiceImpl implements PointsArchiveService {
+                 if (!canStartMember(stop, lock, owner)) return false;
+                 if (pendingGroups == 0) checkpoint.set(last.time() + "/" + last.id(), Duration.ofDays(45));
+                 cursor = last;
++                // 会员事务已结束，暂停期间不持有会员行锁；下一页前重新检查时间和分表锁。
++                if (pagePauseMillis > 0) TimeUnit.MILLISECONDS.sleep(pagePauseMillis);
+             }
+             return false;
++        } catch (InterruptedException interrupted) {
++            Thread.currentThread().interrupt();
++            return false;
+         } catch (WindowClosed ex) {
+             return false;
+         } finally {
+@@ -324,7 +349,7 @@ public class PointsArchiveServiceImpl implements PointsArchiveService {
+         return true;
+     }
+ 
+-    /** 在会员事务开始和返回前检查时间；到达 07:00 或被中断时抛出异常，由事务回滚。 */
++    /** 在会员事务开始和返回前检查时间；到达本次截止时间或被中断时抛出异常，由事务回滚。 */
+     private void checkWindow(LocalDateTime stop) {
+         if (Thread.currentThread().isInterrupted() || !now().isBefore(stop)) throw new WindowClosed();
+     }
