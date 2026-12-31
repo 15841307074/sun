@@ -1,0 +1,223 @@
+diff --git a/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java b/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java
+index 4b3453ec7..0e353a26d 100644
+--- a/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java
++++ b/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java
+@@ -448,7 +448,13 @@ public class PointsArchiveServiceImpl implements PointsArchiveService {
+                 && store.recentlyChanged(business, member, now.minusMinutes(5))) {
+             throw new MemberDeferred("账户与明细有差额且近期有写入，保留流水等待复核");
+         }
+-        store.repairAccount(business, member, account, ledger, now);
++        // 仅新版定时任务双向补齐，手工结算仍按账本修正。冻结积分始终单独核对。
++        int available = phase == Phase.COMBINED ? Math.max(account.available(), ledger.available()) : ledger.available();
++        if (ledger.frozen() > Long.MAX_VALUE - available) {
++            throw new MemberDeferred("补齐后可用与冻结积分合计超出范围");
++        }
++        store.repairAccount(business, member, account, ledger, available, now);
++        // 补录按当前时间入账，余额和最新入账同增，原流水的未用份额不变。
+         Map<Long, Long> remaining = ledger.remaining();
+         long expired = 0;
+         long settled = 0;
+@@ -466,7 +472,7 @@ public class PointsArchiveServiceImpl implements PointsArchiveService {
+             // 标记原流水、累计无流水过期额和扣账户共用会员锁及事务，重跑只会选中未结算的原流水。
+             if (expired > 0) {
+                 store.recordExpiry(business, member, expired, now);
+-                store.deduct(business, member, ledger.available(), expired, now);
++                store.deduct(business, member, available, expired, now);
+             }
+             if (phase == Phase.SETTLE) return new Counts(settled, expired, 0, 0);
+         }
+diff --git a/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveStore.java b/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveStore.java
+index 1c5e97b0c..bf9954f76 100644
+--- a/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveStore.java
++++ b/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveStore.java
+@@ -27,6 +27,7 @@ import java.util.List;
+ import java.util.Map;
+ import java.util.Objects;
+ import java.util.Set;
++import java.util.UUID;
+ import java.util.concurrent.TimeUnit;
+ import java.util.stream.Collectors;
+ import java.util.function.Supplier;
+@@ -188,22 +189,42 @@ final class PointsArchiveStore {
+         return Boolean.TRUE.equals(changed);
+     }
+ 
+-    /** 先对齐账本余额，过期扣减及归档仍在同一个会员事务里。 */
+-    void repairAccount(long business, long member, Account before, Ledger ledger, LocalDateTime now) {
++    /** 持有会员锁时补齐差额，与后续扣减和归档一起提交或回滚。 */
++    void repairAccount(long business, long member, Account before, Ledger ledger, int available, LocalDateTime now) {
+         if (Objects.equals(before.available(), ledger.available())
+                 && Objects.equals(before.frozen(), ledger.frozen())) return;
+-        requireRows(1, jdbc.update("UPDATE " + members + " SET member_integral=?,freeze_points=?,update_time=?"
+-                + " WHERE business_id=? AND member_id=? AND sharding_value=? AND deleted=0",
+-                ledger.available(), ledger.frozen(), now, business, member, shard));
++        int supplement = available - ledger.available();
++        if (supplement > 0) {
++            supplementLedger(business, member, supplement, now);
++        }
++        if (!Objects.equals(before.available(), available) || !Objects.equals(before.frozen(), ledger.frozen())) {
++            requireRows(1, jdbc.update("UPDATE " + members + " SET member_integral=?,freeze_points=?,update_time=?"
++                    + " WHERE business_id=? AND member_id=? AND sharding_value=? AND deleted=0",
++                    available, ledger.frozen(), now, business, member, shard));
++        }
+         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+             @Override
+             public void afterCommit() {
+-                log.info("过期积分对账修复，businessId={}，memberId={}，可用积分={}→{}，冻结积分={}→{}",
+-                        business, member, before.available(), ledger.available(), before.frozen(), ledger.frozen());
++                log.info("过期积分对账修复，businessId={}，memberId={}，原流水净额={}，补录积分={}，扣减前可用积分={}→{}，冻结积分={}→{}",
++                        business, member, ledger.available(), supplement, before.available(), available,
++                        before.frozen(), ledger.frozen());
+             }
+         });
+     }
+ 
++    /** 只补一笔正常获取流水，不重复增加会员余额，后续按补录时间参与过期。 */
++    private void supplementLedger(long business, long member, int amount, LocalDateTime now) {
++        String code = "POINTS-RECONCILE:MEMBER:" + member + ":" + UUID.randomUUID();
++        requireRows(1, jdbc.update("""
++                INSERT INTO %s (business_id,member_id,sharding_value,points_change,points_type,points_log_status,
++                    is_points_product,log_code,product_name,operator,member_name,member_nick_name,member_mobile,
++                    create_time,update_time,deleted)
++                SELECT business_id,member_id,sharding_value,?,1,1,2,?,'可用积分对账补录','expire-reconcile',
++                       member_name,member_nick_name,member_mobile,?,?,0
++                FROM %s WHERE business_id=? AND member_id=? AND sharding_value=? AND deleted=0
++                """.formatted(logs, members), amount, code, now, now, business, member, shard));
++    }
++
+     /** 锁定同一会员的候选流水，按流水 ID 返回，供调用方核对扫描后是否发生变更。 */
+     List<Entry> lockEntries(long business, long member, List<Entry> entries) {
+         List<Object> args = new ArrayList<>(List.of(business, member, shard));
+diff --git a/youdao-module-member/youdao-module-member-biz/src/test/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveSchedulingTest.java b/youdao-module-member/youdao-module-member-biz/src/test/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveSchedulingTest.java
+--- a/youdao-module-member/youdao-module-member-biz/src/test/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveSchedulingTest.java
++++ b/youdao-module-member/youdao-module-member-biz/src/test/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveSchedulingTest.java
+@@ -89,8 +89,8 @@
+         var saved = checkpoint(3);
+         var first = new Entry(1, 13L, 3, 1, 30L, cutoff.minusDays(2), null, true);
+         var second = new Entry(2, 13L, 3, 1, 40L, cutoff.minusDays(1), START.minusHours(1), true);
+-        when(store.candidates(10, cutoff, Phase.COMBINED, null, 200)).thenReturn(List.of(first));
+-        when(store.candidates(10, cutoff, Phase.COMBINED, first.cursor(), 200)).thenReturn(List.of(second));
++        when(store.candidates(eq(10L), eq(cutoff), eq(Phase.COMBINED), isNull(), anyInt())).thenReturn(List.of(first));
++        when(store.candidates(eq(10L), eq(cutoff), eq(Phase.COMBINED), eq(first.cursor()), anyInt())).thenReturn(List.of(second));
+         when(store.transact(any())).thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
+         when(store.lockAccount(10, 13)).thenReturn(new PointsArchiveStore.Account(30, 0L),
+                 new PointsArchiveStore.Account(0, 0L));
+@@ -140,7 +140,7 @@
+         when(lock.isHeldByThread(42L)).thenReturn(true);
+         var saved = checkpoint(3);
+         var row = new Entry(1, 13L, 3, 1, 30L, cutoff.minusDays(2), null, true);
+-        when(store.candidates(10, cutoff, Phase.COMBINED, null, 200)).thenReturn(List.of(row));
++        when(store.candidates(eq(10L), eq(cutoff), eq(Phase.COMBINED), isNull(), anyInt())).thenReturn(List.of(row));
+         when(store.transact(any())).thenThrow(new org.springframework.dao.CannotAcquireLockException("busy"));
+         assertFalse(service.runShard(store, cutoff, START.withHour(7), lock, 42L));
+         verify(store, times(2)).transact(any());
+diff --git a/youdao-module-member/youdao-module-member-biz/src/test/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveRepairTest.java b/youdao-module-member/youdao-module-member-biz/src/test/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveRepairTest.java
+new file mode 100644
+index 000000000..ed93377f5
+--- /dev/null
++++ b/youdao-module-member/youdao-module-member-biz/src/test/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveRepairTest.java
+@@ -0,0 +1,104 @@
++package com.htyoudao.youdao.module.member.service.pointsLog.archive;
++
++import com.htyoudao.youdao.module.member.service.pointsLog.archive.PointsArchiveStore.Phase;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.jdbc.datasource.DriverManagerDataSource;
++
++import java.time.LocalDateTime;
++import java.util.UUID;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++class PointsArchiveRepairTest {
++    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 28, 2, 0);
++    private final DriverManagerDataSource source = new DriverManagerDataSource(
++            "jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1");
++    private final JdbcTemplate jdbc = new JdbcTemplate(source);
++    private final PointsArchiveStore store = new PointsArchiveStore(source, 3);
++
++    /** 同一会员有两笔到期积分、近期获取和冻结积分，按每页一条模拟跨页。 */
++    @BeforeEach
++    void prepare() {
++        jdbc.execute("""
++                CREATE TABLE wx_member_3 (business_id BIGINT, member_id BIGINT, sharding_value INT, deleted INT,
++                member_integral INT, freeze_points BIGINT, integral_frozen BIGINT, update_time DATETIME,
++                member_name VARCHAR, member_nick_name VARCHAR, member_mobile VARCHAR)
++                """);
++        jdbc.execute("""
++                CREATE TABLE points_log_3 (points_log_id BIGINT AUTO_INCREMENT PRIMARY KEY, business_id BIGINT DEFAULT 10,
++                member_id BIGINT DEFAULT 13, sharding_value INT DEFAULT 3, points_type INT, points_change BIGINT,
++                points_log_status INT DEFAULT 1, is_points_product INT, log_code VARCHAR, product_name VARCHAR,
++                operator VARCHAR, member_name VARCHAR, member_nick_name VARCHAR, member_mobile VARCHAR,
++                create_time DATETIME, update_time DATETIME, expire_settled_at DATETIME, deleted INT DEFAULT 0)
++                """);
++        jdbc.execute("""
++                CREATE TABLE points_log_archive_3 (business_id BIGINT, member_id BIGINT, shard_no INT, archived_count BIGINT,
++                earned_points BIGINT, spent_points BIGINT, expired_points BIGINT, refund_points BIGINT, other_net_points BIGINT,
++                net_points BIGINT, display_net_points BIGINT, expired_without_log_points BIGINT DEFAULT 0,
++                first_source_time DATETIME, last_source_time DATETIME, updated_at DATETIME, PRIMARY KEY(business_id,member_id))
++                """);
++        jdbc.update("INSERT INTO wx_member_3 VALUES (10,13,3,0,120,9,200,?,NULL,NULL,NULL)", NOW.minusDays(1));
++        jdbc.update("INSERT INTO points_log_3 (points_type,points_change,create_time) VALUES (1,30,?),(1,20,?),(1,40,?),(4,9,?)",
++                NOW.minusYears(2), NOW.minusYears(2), NOW.minusDays(5), NOW.minusDays(1));
++    }
++
++    /** 按真实会员事务执行一次结算。 */
++    private void process(Phase phase) {
++        var rows = store.candidates(10, PointsArchiveCutoff.forShanghaiTime(NOW), phase, null, 1);
++        assertEquals(1, rows.size());
++        store.transact(() -> PointsArchiveServiceImpl.process(10, store, phase, rows, 13L, NOW));
++    }
++
++    /** 余额多补流水，补录不参与本轮扣减，下一页也不重复补。 */
++    @Test
++    void supplementsOnlyOnceAcrossPages() {
++        process(Phase.COMBINED);
++        assertEquals(new PointsArchiveStore.Account(90, 9L), store.lockAccount(10, 13));
++        process(Phase.COMBINED);
++        assertEquals(new PointsArchiveStore.Account(70, 9L), store.lockAccount(10, 13));
++        assertEquals(30, jdbc.queryForObject("SELECT points_change FROM points_log_3 WHERE operator='expire-reconcile'"
++                + " AND points_type=1 AND create_time=? AND expire_settled_at IS NULL", Integer.class, NOW));
++        assertEquals(50, jdbc.queryForObject("SELECT expired_without_log_points FROM points_log_archive_3", Integer.class));
++    }
++
++    /** 流水多补余额，冻结差额仍按冻结明细修复。 */
++    @Test
++    void topsUpAccountBeforeExpiry() {
++        jdbc.update("UPDATE wx_member_3 SET member_integral=5, freeze_points=99");
++        process(Phase.COMBINED);
++        assertEquals(new PointsArchiveStore.Account(60, 9L), store.lockAccount(10, 13));
++        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM points_log_3", Integer.class));
++    }
++
++    /** 手工结算沿用原账本口径，保留旧明细。 */
++    @Test
++    void manualSettlementRetainsItsPolicy() {
++        process(Phase.SETTLE);
++        assertEquals(new PointsArchiveStore.Account(60, 9L), store.lockAccount(10, 13));
++        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM points_log_3", Integer.class));
++    }
++
++    /** 近期写入及异常正数消耗均不能自动补账。 */
++    @Test
++    void defersUncertainBalances() {
++        jdbc.update("UPDATE wx_member_3 SET update_time=?", NOW);
++        assertTrue(assertThrows(RuntimeException.class, () -> process(Phase.COMBINED)).getMessage().contains("近期有写入"));
++        jdbc.update("UPDATE wx_member_3 SET update_time=?", NOW.minusDays(1));
++        jdbc.update("INSERT INTO points_log_3 (points_type,points_change,create_time) VALUES (2,20,?)", NOW.minusYears(2));
++        assertEquals("积分流水无法对账", assertThrows(RuntimeException.class, () -> process(Phase.COMBINED)).getMessage());
++        assertEquals(new PointsArchiveStore.Account(120, 9L), store.lockAccount(10, 13));
++        assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM points_log_3", Integer.class));
++    }
++
++    /** 归档失败时补录、扣减和归档全部回滚。 */
++    @Test
++    void rollsBackOnArchiveFailure() {
++        jdbc.execute("ALTER TABLE points_log_archive_3 ADD CHECK (archived_count=0)");
++        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> process(Phase.COMBINED));
++        assertEquals(new PointsArchiveStore.Account(120, 9L), store.lockAccount(10, 13));
++        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM points_log_3", Integer.class));
++        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM points_log_archive_3", Integer.class));
++    }
++}
