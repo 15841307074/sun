@@ -11,15 +11,28 @@ WHERE business_id=10 AND sharding_value=7 AND deleted=0 AND member_id=@member_id
 ORDER BY create_time, points_log_id;
 
 -- 2. 仅假设所有正数消耗均为同额扣分，模拟改符号的影响。该假设不能作为修改依据。
--- 若模拟后为负数，需继续查找缺失入账或重复扣分，不能直接靠补差额恢复。
+-- 只有逐条核实实扣 20、查清差额并确认保留会员余额后，才可使用 candidate_job_param。
+-- 复制到新版 pointsExpireArchiveJobHandler 的单次执行参数，多个会员一行一个。不要再执行改符号脚本。
+-- 仍按常规窗口、分表、断点处理其他到期会员。任务会复核截止时间、可分配积分及修正后余额。
 SELECT q.*,
        q.ledger_now-2*q.positive_spend AS simulated_ledger,
-       q.member_integral-(q.ledger_now-2*q.positive_spend) AS simulated_gap
+       q.member_integral-(q.ledger_now-2*q.positive_spend) AS simulated_gap,
+       CASE WHEN q.positive_spend=20*q.eligible_count AND q.eligible_count>0
+              AND LENGTH(q.log_ids)=q.id_chars+q.eligible_count-1
+              AND q.member_integral>=q.ledger_now-2*q.positive_spend
+            THEN CONCAT('legacy-debit:',q.member_id,':',
+                 CAST(q.member_integral-q.ledger_now+2*q.positive_spend AS DECIMAL(38,0)),':',q.log_ids)
+       END AS candidate_job_param
 FROM (
     SELECT m.member_id, m.member_integral,
            COALESCE(SUM(p.points_change),0)
              + COALESCE(MAX(a.net_points-a.expired_without_log_points),0) AS ledger_now,
-           SUM(CASE WHEN p.points_type=2 AND p.points_change>0 THEN p.points_change ELSE 0 END) AS positive_spend
+           SUM(CASE WHEN p.points_type=2 AND p.points_change>0 THEN p.points_change ELSE 0 END) AS positive_spend,
+           SUM(CASE WHEN p.points_type=2 AND p.points_change=20 AND p.is_points_product=2
+                     AND p.points_log_status=1 AND p.expire_settled_at IS NULL THEN 1 ELSE 0 END) AS eligible_count,
+           SUM(CASE WHEN p.points_type=2 AND p.points_change>0 THEN LENGTH(CAST(p.points_log_id AS CHAR)) ELSE 0 END) AS id_chars,
+           GROUP_CONCAT(CASE WHEN p.points_type=2 AND p.points_change>0 THEN p.points_log_id END
+                        ORDER BY p.points_log_id) AS log_ids
     FROM wx_member_7 m
     LEFT JOIN points_log_7 p ON p.business_id=m.business_id AND p.member_id=m.member_id
          AND p.sharding_value=7 AND p.deleted=0 AND p.points_type<>4

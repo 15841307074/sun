@@ -1,0 +1,286 @@
+diff --git a/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java b/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java
+index 0e353a26d..9843c769e 100644
+--- a/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java
++++ b/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java
+@@ -5,6 +5,7 @@ import com.htyoudao.youdao.module.member.service.pointsLog.archive.PointsArchive
+ import com.htyoudao.youdao.module.member.service.pointsLog.archive.PointsArchiveLedger.Entry;
+ import com.htyoudao.youdao.module.member.service.pointsLog.archive.PointsArchiveLedger.Totals;
+ import com.htyoudao.youdao.module.member.service.pointsLog.archive.PointsArchiveStore.Phase;
++import com.htyoudao.youdao.module.member.service.pointsLog.archive.PointsArchiveStore.VerifiedDebit;
+ import com.xxl.job.core.context.XxlJobHelper;
+ import lombok.RequiredArgsConstructor;
+ import lombok.extern.slf4j.Slf4j;
+@@ -27,6 +28,7 @@ import java.time.LocalDateTime;
+ import java.time.ZoneId;
+ import java.util.ArrayDeque;
+ import java.util.ArrayList;
++import java.util.Arrays;
+ import java.util.HashSet;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+@@ -109,14 +111,37 @@ public class PointsArchiveServiceImpl implements PointsArchiveService {
+         }
+     }
+ 
++    /** 临时补跑每行一组已核实的消耗，格式为 legacy-debit:会员ID:归档补差额:流水ID,流水ID。 */
++    static Map<Long, VerifiedDebit> verifiedDebits(String param) {
++        if (param == null || !param.stripLeading().startsWith("legacy-debit:")) return Map.of();
++        Map<Long, VerifiedDebit> result = new LinkedHashMap<>();
++        for (String line : param.strip().lines().toList()) {
++            String[] fields = line.strip().split(":", -1);
++            if (fields.length != 4 || !"legacy-debit".equals(fields[0])) {
++                throw new IllegalArgumentException("历史消耗确认参数格式错误");
++            }
++            long member = Long.parseLong(fields[1]);
++            long gap = Long.parseLong(fields[2]);
++            List<Long> ids = Arrays.stream(fields[3].split(",", -1)).map(Long::valueOf).toList();
++            if (member <= 0 || gap < 0 || ids.stream().anyMatch(id -> id <= 0)
++                    || new HashSet<>(ids).size() != ids.size() || result.containsKey(member)) {
++                throw new IllegalArgumentException("历史消耗确认参数无效或会员、流水重复");
++            }
++            result.put(member, new VerifiedDebit(gap, ids));
++        }
++        return Map.copyOf(result);
++    }
++
+     /** 只调度当前 Pod 分配到的表，等待工作线程退出后再释放连接池和读锁。 */
+     private void runNight(DruidDataSource pool, LocalDateTime cutoff, LocalDateTime stop, RLock lock,
+                           List<Integer> shards, int concurrency) {
+         long started = System.nanoTime();
+         long owner = Thread.currentThread().getId();
++        // 在 XXL-JOB 调度线程读取，工作线程不依赖调度上下文。
++        var verified = verifiedDebits(XxlJobHelper.getJobParam());
+         var jobs = new ArrayList<Callable<Boolean>>();
+         for (int i : shards) {
+-            var store = new PointsArchiveStore(pool, i);
++            var store = new PointsArchiveStore(pool, i, verified);
+             jobs.add(() -> runAssignedShard(store, cutoff, stop, lock, owner));
+         }
+         var workers = Executors.newFixedThreadPool(concurrency);
+@@ -440,10 +465,22 @@ public class PointsArchiveServiceImpl implements PointsArchiveService {
+         }
+         var ledger = store.reconcile(business, member, locked);
+         if (ledger == null) {
+-            if (phase == Phase.COMBINED) throw new MemberDeferred("积分流水无法对账");
+-            return new Counts(0, 0, 0, batch.size());
+-        }
+-        if (phase == Phase.COMBINED && (!Objects.equals(account.available(), ledger.available())
++            if (phase != Phase.COMBINED) return new Counts(0, 0, 0, batch.size());
++            var debit = store.verifiedDebit(member);
++            if (business != ARCHIVE_BUSINESS_ID || debit == null) throw new MemberDeferred("积分流水无法对账");
++            if (store.recentlyChanged(business, member, now.minusMinutes(5))) {
++                throw new MemberDeferred("历史消耗补差前近期有写入，等待复核");
++            }
++            if (!store.adjustLegacyDebit(business, member, debit, now)) {
++                throw new MemberDeferred("已确认的历史消耗流水与实际记录不符");
++            }
++            // 原始消耗可能跨页，按修正后的符号重新分摊、归档，不能再走普通补流水逻辑。
++            locked = store.lockEntries(business, member, batch);
++            ledger = store.reconcile(business, member, locked);
++            if (locked.size() != batch.size() || ledger == null || !account.available().equals(ledger.available())) {
++                throw new MemberDeferred("历史消耗归档补差后未对平，本次回滚");
++            }
++        } else if (phase == Phase.COMBINED && (!Objects.equals(account.available(), ledger.available())
+                 || !Objects.equals(account.frozen(), ledger.frozen()))
+                 && store.recentlyChanged(business, member, now.minusMinutes(5))) {
+             throw new MemberDeferred("账户与明细有差额且近期有写入，保留流水等待复核");
+diff --git a/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveStore.java b/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveStore.java
+index bf9954f76..603a0c5a0 100644
+--- a/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveStore.java
++++ b/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveStore.java
+@@ -40,6 +40,7 @@ final class PointsArchiveStore {
+ 
+     record Account(Integer available, Long frozen) { }
+     record Ledger(int available, long frozen, Map<Long, Long> remaining) { }
++    record VerifiedDebit(long gap, List<Long> ids) { }
+     private record Credit(long amount, long newerCredits) { }
+ 
+     private static final String ENTRY_FIELDS = """
+@@ -60,12 +61,18 @@ final class PointsArchiveStore {
+     private final String logs;
+     private final String members;
+     private final String archive;
++    private final Map<Long, VerifiedDebit> verified;
+ 
+     PointsArchiveStore(DataSource dataSource, int shard) {
++        this(dataSource, shard, Map.of());
++    }
++
++    PointsArchiveStore(DataSource dataSource, int shard, Map<Long, VerifiedDebit> verified) {
+         if (shard < 0 || shard >= 10) {
+             throw new IllegalArgumentException("Invalid points archive shard " + shard);
+         }
+         this.shard = shard;
++        this.verified = verified;
+         logs = "points_log_" + shard;
+         members = "wx_member_" + shard;
+         archive = "points_log_archive_" + shard;
+@@ -189,6 +196,43 @@ final class PointsArchiveStore {
+         return Boolean.TRUE.equals(changed);
+     }
+ 
++    /** 只读取本次调度确认的会员，普通任务及手工结算没有名单。 */
++    VerifiedDebit verifiedDebit(long member) {
++        return verified.get(member);
++    }
++
++    /** 仅处理已确认实扣 20 的旧流水。全部命中才记归档差额，任一步不符由会员事务回滚。 */
++    boolean adjustLegacyDebit(long business, long member, VerifiedDebit debit, LocalDateTime now) {
++        var args = new ArrayList<Object>(List.of(now, business, member, shard, PointsArchiveCutoff.forShanghaiTime(now)));
++        args.addAll(debit.ids());
++        int changed = jdbc.update("UPDATE " + logs + " SET points_change=-20,update_time=?"
++                + " WHERE business_id=? AND member_id=? AND sharding_value=? AND deleted=0 AND create_time<?"
++                + " AND points_type=2 AND points_change=20 AND is_points_product=2"
++                + " AND points_log_status=1 AND expire_settled_at IS NULL"
++                + " AND points_log_id IN (" + placeholders(debit.ids().size()) + ")", args.toArray());
++        if (changed != debit.ids().size()) return false;
++        // 只补历史净额，不增加归档条数、获取积分或可分配的入账。
++        if (debit.gap() > 0) {
++            jdbc.update("INSERT INTO " + archive + """
++                     (business_id,member_id,shard_no,archived_count,earned_points,spent_points,expired_points,
++                      refund_points,other_net_points,net_points,display_net_points,first_source_time,last_source_time)
++                     VALUES (?,?,?,0,0,0,0,0,?,?,?,?,?)
++                     ON DUPLICATE KEY UPDATE
++                     other_net_points=other_net_points+VALUES(other_net_points),
++                     net_points=net_points+VALUES(net_points),
++                     display_net_points=display_net_points+VALUES(display_net_points)
++                    """, business, member, shard, debit.gap(), debit.gap(), debit.gap(), now, now);
++        }
++        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
++            @Override
++            public void afterCommit() {
++                log.info("历史消耗归档补差已提交，businessId={}，分表={}，会员={}，流水ID={}，单笔=+20→-20，归档补差={}",
++                        business, shard, member, debit.ids(), debit.gap());
++            }
++        });
++        return true;
++    }
++
+     /** 持有会员锁时补齐差额，与后续扣减和归档一起提交或回滚。 */
+     void repairAccount(long business, long member, Account before, Ledger ledger, int available, LocalDateTime now) {
+         if (Objects.equals(before.available(), ledger.available())
+diff --git a/youdao-module-member/youdao-module-member-biz/src/test/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveRepairTest.java b/youdao-module-member/youdao-module-member-biz/src/test/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveRepairTest.java
+index ed93377f5..cb0a41a55 100644
+--- a/youdao-module-member/youdao-module-member-biz/src/test/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveRepairTest.java
++++ b/youdao-module-member/youdao-module-member-biz/src/test/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveRepairTest.java
+@@ -3,6 +3,8 @@ package com.htyoudao.youdao.module.member.service.pointsLog.archive;
+ import com.htyoudao.youdao.module.member.service.pointsLog.archive.PointsArchiveStore.Phase;
+ import org.junit.jupiter.api.BeforeEach;
+ import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.ValueSource;
+ import org.springframework.jdbc.core.JdbcTemplate;
+ import org.springframework.jdbc.datasource.DriverManagerDataSource;
+ 
+@@ -16,7 +18,7 @@ class PointsArchiveRepairTest {
+     private final DriverManagerDataSource source = new DriverManagerDataSource(
+             "jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1");
+     private final JdbcTemplate jdbc = new JdbcTemplate(source);
+-    private final PointsArchiveStore store = new PointsArchiveStore(source, 3);
++    private PointsArchiveStore store = new PointsArchiveStore(source, 3);
+ 
+     /** 同一会员有两笔到期积分、近期获取和冻结积分，按每页一条模拟跨页。 */
+     @BeforeEach
+@@ -92,6 +94,102 @@ class PointsArchiveRepairTest {
+         assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM points_log_3", Integer.class));
+     }
+ 
++    /** 模拟 5 笔记反的消耗，纠正后为 -117，需归档补差 200 才与余额 83 一致。 */
++    private void legacy(String param) {
++        store = new PointsArchiveStore(source, 3, PointsArchiveServiceImpl.verifiedDebits(param));
++        jdbc.update("DELETE FROM points_log_3 WHERE points_type<>4");
++        jdbc.update("UPDATE wx_member_3 SET member_integral=83");
++        jdbc.update("INSERT INTO points_log_3 (points_log_id,points_type,points_change,create_time)"
++                + " VALUES (10,1,367,?),(11,3,-384,?)", NOW.minusYears(3), NOW.minusYears(2));
++        for (int id = 21; id <= 25; id++) {
++            jdbc.update("INSERT INTO points_log_3 (points_log_id,points_type,points_change,is_points_product,create_time)"
++                    + " VALUES (?,2,20,2,?)", id, NOW.minusYears(2));
++        }
++    }
++
++    /** 先归档一笔异常消耗，跨页继续扣除原到期积分，不产生新获取或二次补差。 */
++    @Test
++    void correctedDebitIsArchivedOnceAcrossPages() {
++        legacy("legacy-debit:13:200:21,22,23,24,25");
++        jdbc.update("UPDATE points_log_3 SET create_time=? WHERE points_log_id=21", NOW.minusYears(4));
++        process(Phase.COMBINED);
++        assertEquals(new PointsArchiveStore.Account(83, 9L), store.lockAccount(10, 13));
++        assertEquals(180, jdbc.queryForObject("SELECT net_points FROM points_log_archive_3", Integer.class));
++        assertEquals(20, jdbc.queryForObject("SELECT spent_points FROM points_log_archive_3", Integer.class));
++        for (int page = 0; page < 6; page++) process(Phase.COMBINED);
++        assertEquals(new PointsArchiveStore.Account(0, 9L), store.lockAccount(10, 13));
++        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM points_log_3", Integer.class));
++        assertEquals(1, jdbc.queryForObject("""
++                SELECT COUNT(*) FROM points_log_archive_3 WHERE other_net_points=200 AND spent_points=100
++                AND net_points=83 AND display_net_points=83 AND expired_without_log_points=83
++                AND earned_points=367 AND archived_count=7
++                """, Integer.class));
++    }
++
++    /** 已有归档结转和无流水过期额必须计入复核，不能覆盖原汇总。 */
++    @Test
++    void preservesArchiveCarryAndNewCredits() {
++        legacy("legacy-debit:13:150:21,22,23,24,25");
++        jdbc.update("INSERT INTO points_log_archive_3 (business_id,member_id,archived_count,earned_points,spent_points,"
++                + "expired_points,refund_points,other_net_points,net_points,display_net_points,expired_without_log_points)"
++                + " VALUES (10,13,1,20,0,0,0,5,25,25,15)");
++        jdbc.update("INSERT INTO points_log_3 (points_type,points_change,create_time) VALUES (1,40,?)", NOW.minusDays(2));
++        process(Phase.COMBINED);
++        assertEquals(new PointsArchiveStore.Account(40, 9L), store.lockAccount(10, 13));
++        assertEquals(155, jdbc.queryForObject("SELECT other_net_points FROM points_log_archive_3", Integer.class));
++        assertEquals(58, jdbc.queryForObject("SELECT expired_without_log_points FROM points_log_archive_3", Integer.class));
++    }
++
++    /** 扣减后归档失败，原始正数消耗和可用积分均恢复。 */
++    @Test
++    void legacyCorrectionRollsBackWithExpiry() {
++        legacy("legacy-debit:13:200:21,22,23,24,25");
++        jdbc.execute("ALTER TABLE points_log_archive_3 ADD CHECK (archived_count=0)");
++        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> process(Phase.COMBINED));
++        assertEquals(new PointsArchiveStore.Account(83, 9L), store.lockAccount(10, 13));
++        assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM points_log_3 WHERE points_change=20", Integer.class));
++        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM points_log_archive_3", Integer.class));
++    }
++
++    /** 未指定、漏选、选错或金额不符时，不能改写任何一笔原始流水。 */
++    @ParameterizedTest
++    @ValueSource(strings = {"", "legacy-debit:23:200:21,22,23,24,25",
++            "legacy-debit:13:200:21,22,23,24", "legacy-debit:13:200:21,22,23,24,99",
++            "legacy-debit:13:201:21,22,23,24,25", "legacy-debit:13:199:21,22,23,24,25"})
++    void unsafeLegacyRepairRollsBack(String param) {
++        legacy(param);
++        assertThrows(RuntimeException.class, () -> process(Phase.COMBINED));
++        assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM points_log_3 WHERE points_change=20", Integer.class));
++        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM points_log_archive_3", Integer.class));
++        assertEquals(new PointsArchiveStore.Account(83, 9L), store.lockAccount(10, 13));
++    }
++
++    /** 手工入口、近期写入和可分配积分不足均不得补差。 */
++    @Test
++    void guardsLegacyRecovery() {
++        legacy("legacy-debit:13:200:21,22,23,24,25");
++        process(Phase.SETTLE);
++        jdbc.update("UPDATE wx_member_3 SET update_time=?", NOW);
++        assertTrue(assertThrows(RuntimeException.class, () -> process(Phase.COMBINED)).getMessage().contains("近期有写入"));
++        jdbc.update("UPDATE wx_member_3 SET update_time=?", NOW.minusDays(1));
++        jdbc.update("UPDATE points_log_3 SET points_change=50 WHERE points_log_id=10");
++        jdbc.update("UPDATE points_log_3 SET points_change=-67 WHERE points_log_id=11");
++        assertThrows(RuntimeException.class, () -> process(Phase.COMBINED));
++        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM points_log_archive_3", Integer.class));
++        assertEquals(5, jdbc.queryForObject("SELECT COUNT(*) FROM points_log_3 WHERE points_change=20", Integer.class));
++    }
++
++    /** 旧参数保持原行为，补跑参数拒绝重复流水、重复会员及负数。 */
++    @Test
++    void parsesVerifiedDebits() {
++        assertTrue(PointsArchiveServiceImpl.verifiedDebits("10").isEmpty());
++        String line = "legacy-debit:13:200:21,22";
++        assertEquals(2, PointsArchiveServiceImpl.verifiedDebits(line + "\nlegacy-debit:17:0:23").size());
++        for (String invalid : new String[]{"legacy-debit:13:200:21,21", line + "\n" + line, "legacy-debit:13:-20:21"}) {
++            assertThrows(IllegalArgumentException.class, () -> PointsArchiveServiceImpl.verifiedDebits(invalid));
++        }
++    }
++
+     /** 归档失败时补录、扣减和归档全部回滚。 */
+     @Test
+     void rollsBackOnArchiveFailure() {
