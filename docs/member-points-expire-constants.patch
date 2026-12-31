@@ -1,0 +1,16 @@
+diff --git a/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java b/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java
+index f0d936f91..be7b6b6d9 100644
+--- a/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java
++++ b/youdao-module-member/youdao-module-member-biz/src/main/java/com/htyoudao/youdao/module/member/service/pointsLog/archive/PointsArchiveServiceImpl.java
+@@ -48,6 +48,11 @@ public class PointsArchiveServiceImpl implements PointsArchiveService {
+     private static final ZoneId SHANGHAI = ZoneId.of("Asia/Shanghai");
++    /** 定时归档和手工结算每次从单张分表查询的候选流水条数上限。 */
+     private static final int SCAN_LIMIT = 200;
++    /** 手工结算时，单次事务最多处理同一会员的流水条数。 */
+     private static final int COMMIT_LIMIT = 100;
++    /** 手工结算单次调用的批次上限，所有分表共用。 */
+     private static final int MAX_BATCHES = 100;
++    /** 定时任务分片广播时，最多参与分表处理的 Pod 数量。 */
+     private static final int MAX_PODS = 8;
++    /** 定时任务在 07:00 前预留的收尾秒数，也用于限制等待工作线程退出的时间。 */
+     private static final int DRAIN_SECONDS = 25;
